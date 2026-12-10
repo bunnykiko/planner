@@ -1,21 +1,22 @@
-import { useEffect, useState } from 'react'
-import { supabase } from './lib/supabase'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ProtectedRoute from './features/auth/ProtectedRoute'
+import LoginPage from './features/auth/LoginPage'
+import RegisterPage from './features/auth/RegisterPage'
+import HomePage from './pages/HomePage'
 
 export default function App() {
-  const [status, setStatus] = useState('Проверяю подключение к Supabase...')
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ error }) => {
-      setStatus(error ? `Ошибка: ${error.message}` : 'Supabase подключён ✅')
-    })
-  }, [])
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50">
-      <div className="rounded-2xl bg-white p-8 shadow text-center">
-        <h1 className="text-2xl font-bold text-slate-800">Мой планировщик</h1>
-        <p className="mt-2 text-slate-600">{status}</p>
-      </div>
-    </div>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<HomePage />} />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
