@@ -2,7 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './features/auth/ProtectedRoute'
 import LoginPage from './features/auth/LoginPage'
 import RegisterPage from './features/auth/RegisterPage'
+import Layout from './components/Layout'
 import HomePage from './pages/HomePage'
+import WalletsPage from './features/wallets/WalletsPage'
+import TransactionsPage from './features/transactions/TransactionsPage'
 
 export default function App() {
   return (
@@ -12,7 +15,11 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
 
         <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<HomePage />} />
+          <Route element={<Layout />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/wallets" element={<WalletsPage />} />
+            <Route path="/transactions" element={<TransactionsPage />} />
+          </Route>
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
