@@ -3,9 +3,11 @@ import { supabase } from '../../lib/supabase'
 import { useSpace } from './useSpace'
 import { btnGhost } from '../../components/ui'
 
-export default function SpaceSwitcher() {
+
+export default function SpaceSwitcher({ stacked = false }: { stacked?: boolean }) {
   const { spaces, space, setSpaceId } = useSpace()
   const qc = useQueryClient()
+
 
   const create = useMutation({
     mutationFn: async (name: string) => {
@@ -22,17 +24,20 @@ export default function SpaceSwitcher() {
     onError: (e) => alert('Не получилось создать: ' + e.message),
   })
 
+
   function handleCreate() {
-    const name = window.prompt('Название общего пространства', 'Наше')
+    const name = window.prompt('Название общего бюджета', 'Наше')
     if (name) create.mutate(name)
   }
 
+
   return (
-    <div className="flex items-center gap-2">
+    <div className={`flex gap-2 ${stacked ? 'flex-col' : 'items-center'}`}>
       <select
         value={space.id}
         onChange={(e) => setSpaceId(e.target.value)}
-        className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+        aria-label="Выбрать личное пространство или общий бюджет"
+        className="min-h-12 min-w-0 flex-1 rounded-xl border-2 border-slate-300 bg-white px-3 text-base font-semibold text-slate-900"
       >
         {spaces.map((s) => (
           <option key={s.id} value={s.id}>
@@ -43,7 +48,7 @@ export default function SpaceSwitcher() {
       <button
         onClick={handleCreate}
         disabled={create.isPending}
-        className={btnGhost}
+        className={`${btnGhost} shrink-0`}
       >
         + Общее
       </button>

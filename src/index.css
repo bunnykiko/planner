@@ -1,1 +1,58 @@
 @import "tailwindcss";
+
+@theme {
+  /* Тёплые нейтральные цвета вместо холодных серых.
+     Самые светлые тона текста (400–500) сделаны тёмными, чтобы всё читалось. */
+  --color-slate-50: #fbf6ee;
+  --color-slate-100: #f4ece0;
+  --color-slate-200: #e8dccb;
+  --color-slate-300: #b8a68d;
+  --color-slate-400: #77675a;
+  --color-slate-500: #65564a;
+  --color-slate-600: #52443a;
+  --color-slate-700: #41352c;
+  --color-slate-800: #30271f;
+  --color-slate-900: #211a14;
+
+  /* Терракота вместо фиолетового (старые классы indigo-* подхватывают её сами) */
+  --color-indigo-50: #fdf2ec;
+  --color-indigo-100: #fbe2d5;
+  --color-indigo-200: #f5c4aa;
+  --color-indigo-300: #ec9f78;
+  --color-indigo-400: #df7a4c;
+  --color-indigo-500: #cc5f31;
+  --color-indigo-600: #a8461f;
+  --color-indigo-700: #8a3817;
+  --color-indigo-800: #6f2d12;
+  --color-indigo-900: #54220e;
+
+  /* Доходы и расходы: темнее обычных, чтобы текст был контрастным */
+  --color-emerald-500: #059669;
+  --color-emerald-600: #047857;
+  --color-green-600: #15803d;
+  --color-red-600: #b91c1c;
+  --color-rose-600: #be123c;
+}
+
+@layer base {
+  html {
+    font-size: 112.5%; /* 18px вместо стандартных 16px */
+  }
+  html[data-fontsize='large'] {
+    font-size: 125%;
+  }
+  html[data-fontsize='xlarge'] {
+    font-size: 140%;
+  }
+
+  body {
+    background-color: var(--color-slate-50);
+    color: var(--color-slate-900);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-indigo-500);
+    outline-offset: 2px;
+  }
+}
