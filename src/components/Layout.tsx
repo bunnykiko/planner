@@ -4,17 +4,21 @@ import SpaceSwitcher from '../features/spaces/SpaceSwitcher'
 import { useAuth } from '../features/auth/useAuth'
 import { btnGhost } from './ui'
 
+
 const links = [
   { to: '/', label: 'Главная', end: true },
   { to: '/tasks', label: 'Задачи', end: false },
+  { to: '/calendar', label: 'Календарь', end: false },
   { to: '/wallets', label: 'Кошельки', end: false },
   { to: '/transactions', label: 'Операции', end: false },
   { to: '/goals', label: 'Цели', end: false },
   { to: '/space', label: 'Пространство', end: false },
 ]
 
+
 function Shell() {
   const { signOut } = useAuth()
+
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -47,12 +51,14 @@ function Shell() {
         </div>
       </header>
 
+
       <main className="mx-auto max-w-3xl p-4">
         <Outlet />
       </main>
     </div>
   )
 }
+
 
 export default function Layout() {
   return (

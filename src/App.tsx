@@ -9,6 +9,8 @@ import TransactionsPage from './features/transactions/TransactionsPage'
 import SpacePage from './features/spaces/SpacePage'
 import GoalsPage from './features/goals/GoalsPage'
 import TasksPage from './features/tasks/TasksPage'
+import CalendarPage from './features/calendar/CalendarPage'
+
 
 export default function App() {
   return (
@@ -17,16 +19,19 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
 
+
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/wallets" element={<WalletsPage />} />
             <Route path="/transactions" element={<TransactionsPage />} />
             <Route path="/goals" element={<GoalsPage />} />
             <Route path="/space" element={<SpacePage />} />
           </Route>
         </Route>
+
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
