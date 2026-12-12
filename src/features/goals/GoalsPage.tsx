@@ -1,0 +1,393 @@
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
+import { useAuth } from '../auth/useAuth'
+import { useSpace } from '../spaces/useSpace'
+import { useSpaceMembers, type SpaceMember } from '../spaces/useSpaceMembers'
+import { useWallets, type Wallet } from '../wallets/useWallets'
+import { useGoalContributions, useGoals, type Goal, type GoalContribution } from './hooks'
+import { formatDate, formatMoney, parseAmount, today } from '../../lib/format'
+import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
+
+const COLORS = [
+  'bg-indigo-500',
+  'bg-pink-500',
+  'bg-amber-500',
+  'bg-emerald-500',
+  'bg-sky-500',
+]
+
+/* ---------- Карточка цели ---------- */
+
+function GoalCard({
+  goal,
+  contribs,
+  members,
+  myWallets,
+  sharedWallets,
+}: {
+  goal: Goal
+  contribs: GoalContribution[]
+  members: SpaceMember[]
+  myWallets: Wallet[]
+  sharedWallets: Wallet[]
+}) {
+  const { space } = useSpace()
+  const { user } = useAuth()
+  const qc = useQueryClient()
+
+  const [open, setOpen] = useState(false)
+  const [fromId, setFromId] = useState('')
+  const [toId, setToId] = useState('')
+  const [amount, setAmount] = useState('')
+  const [error, setError] = useState('')
+
+  const from = fromId || myWallets[0]?.id || ''
+  const to = toId || sharedWallets[0]?.id || ''
+
+  const saved = contribs.reduce((s, c) => s + c.amount, 0)
+  const left = Math.max(goal.target_amount - saved, 0)
+  const pct = Math.min(Math.round((saved / goal.target_amount) * 100), 100)
+  const base = Math.max(goal.target_amount, saved)
+
+  const people = members.map((m, i) => ({
+    id: m.user_id,
+    name: m.name,
+    color: COLORS[i % COLORS.length],
+    amount: contribs
+      .filter((c) => c.user_id === m.user_id)
+      .reduce((s, c) => s + c.amount, 0),
+  }))
+
+  let hint = ''
+  if (goal.deadline && left > 0) {
+    const days = Math.ceil(
+      (new Date(goal.deadline + 'T00:00:00').getTime() -
+        new Date(today() + 'T00:00:00').getTime()) /
+        86400000,
+    )
+    if (days < 0) {
+      hint = 'Срок прошёл'
+    } else {
+      const months = Math.max(1, Math.ceil(days / 30))
+      hint = `До ${formatDate(goal.deadline)} осталось дней: ${days}. Нужно откладывать примерно ${formatMoney(Math.ceil(left / months))} в месяц вместе.`
+    }
+  }
+
+  const contribute = useMutation({
+    mutationFn: async (value: number) => {
+      const { error } = await supabase.rpc('contribute_to_shared', {
+        p_from_wallet: from,
+        p_to_wallet: to,
+        p_amount: value,
+        p_date: today(),
+        p_note: `Цель: ${goal.name}`,
+        p_goal_id: goal.id,
+      })
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['wallets'] }),
+        qc.invalidateQueries({ queryKey: ['transactions'] }),
+        qc.invalidateQueries({ queryKey: ['contributions', space.id] }),
+        qc.invalidateQueries({ queryKey: ['goal-contribs', space.id] }),
+      ])
+      setAmount('')
+      setOpen(false)
+    },
+    onError: (e) => setError(e.message),
+  })
+
+  const archive = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase
+        .from('savings_goals')
+        .update({ is_archived: true })
+        .eq('id', goal.id)
+      if (error) throw error
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['goals', space.id] }),
+    onError: (e) => alert('Ошибка: ' + e.message),
+  })
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    const value = parseAmount(amount)
+    if (!Number.isFinite(value) || value <= 0) {
+      setError('Введите сумму больше нуля')
+      return
+    }
+    if (!from || !to) {
+      setError('Выберите оба кошелька')
+      return
+    }
+    contribute.mutate(value)
+  }
+
+  function handleArchive() {
+    if (
+      confirm(
+        `Убрать цель «${goal.name}» из списка? Внесённые деньги и операции останутся.`,
+      )
+    ) {
+      archive.mutate()
+    }
+  }
+
+  return (
+    <div className={card}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-semibold text-slate-800">{goal.name}</h3>
+          <p className="text-sm text-slate-500">
+            Накоплено {formatMoney(saved)} из {formatMoney(goal.target_amount)}
+          </p>
+        </div>
+        <p className="text-2xl font-bold text-indigo-600">{pct}%</p>
+      </div>
+
+      <div className="my-3 flex h-3 overflow-hidden rounded-full bg-slate-100">
+        {people.map((p) => (
+          <div
+            key={p.id}
+            className={p.color}
+            style={{ width: `${(p.amount / base) * 100}%` }}
+          />
+        ))}
+      </div>
+
+      <ul className="space-y-1 text-sm">
+        {people.map((p) => (
+          <li key={p.id} className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-slate-700">
+              <span className={`inline-block h-3 w-3 rounded-full ${p.color}`} />
+              {p.name}
+              {p.id === user?.id && (
+                <span className="text-xs text-slate-400">(вы)</span>
+              )}
+            </span>
+            <span className="font-medium text-slate-800">
+              {formatMoney(p.amount)}
+              {saved > 0 && (
+                <span className="ml-1 text-xs text-slate-400">
+                  ({Math.round((p.amount / saved) * 100)}%)
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <p className="mt-3 text-sm text-slate-600">
+        {left > 0 ? `Осталось накопить: ${formatMoney(left)}` : '🎉 Цель достигнута!'}
+      </p>
+      {hint && <p className="mt-1 text-sm text-slate-500">{hint}</p>}
+
+      <div className="mt-4 flex items-center gap-2">
+        <button onClick={() => setOpen(!open)} className={btnPrimary}>
+          {open ? 'Закрыть' : 'Внести в цель'}
+        </button>
+        <button onClick={handleArchive} className={btnGhost}>
+          Убрать цель
+        </button>
+      </div>
+
+      {open &&
+        (myWallets.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">
+            Сначала добавьте кошелёк в личном пространстве (переключитесь на
+            «Личное» вверху, вкладка «Кошельки»).
+          </p>
+        ) : sharedWallets.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">
+            В этом общем пространстве нет кошелька.{' '}
+            <Link to="/wallets" className="text-indigo-600 hover:underline">
+              Добавьте общий кошелёк
+            </Link>
+            .
+          </p>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-3 space-y-3 rounded-lg bg-slate-50 p-3">
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                className={inputClass}
+                value={from}
+                onChange={(e) => setFromId(e.target.value)}
+              >
+                {myWallets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    Из: {w.name} ({formatMoney(w.balance)})
+                  </option>
+                ))}
+              </select>
+              <select
+                className={inputClass}
+                value={to}
+                onChange={(e) => setToId(e.target.value)}
+              >
+                {sharedWallets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    В: {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <input
+              className={inputClass}
+              inputMode="decimal"
+              placeholder="Сумма, ₽"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            <button type="submit" disabled={contribute.isPending} className={btnPrimary}>
+              {contribute.isPending ? 'Вносим…' : 'Внести'}
+            </button>
+          </form>
+        ))}
+    </div>
+  )
+}
+
+/* ---------- Форма новой цели ---------- */
+
+function AddGoalForm() {
+  const { space } = useSpace()
+  const qc = useQueryClient()
+  const [name, setName] = useState('')
+  const [target, setTarget] = useState('')
+  const [deadline, setDeadline] = useState('')
+  const [error, setError] = useState('')
+
+  const add = useMutation({
+    mutationFn: async (v: { name: string; target_amount: number }) => {
+      const { error } = await supabase.from('savings_goals').insert({
+        space_id: space.id,
+        name: v.name,
+        target_amount: v.target_amount,
+        deadline: deadline || null,
+      })
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['goals', space.id] })
+      setName('')
+      setTarget('')
+      setDeadline('')
+    },
+    onError: (e) => setError(e.message),
+  })
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    if (!name.trim()) {
+      setError('Введите название цели')
+      return
+    }
+    const value = parseAmount(target)
+    if (!Number.isFinite(value) || value <= 0) {
+      setError('Введите сумму цели больше нуля')
+      return
+    }
+    add.mutate({ name: name.trim(), target_amount: value })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className={`${card} space-y-3`}>
+      <h2 className="font-semibold text-slate-700">Новая цель</h2>
+      <input
+        className={inputClass}
+        placeholder="Например: Первый взнос на квартиру"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <input
+          className={inputClass}
+          inputMode="decimal"
+          placeholder="Сколько накопить, ₽"
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+        />
+        <input
+          type="date"
+          className={inputClass}
+          value={deadline}
+          onChange={(e) => setDeadline(e.target.value)}
+          title="Срок (необязательно)"
+        />
+      </div>
+      <p className="text-xs text-slate-400">Срок необязателен.</p>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <button type="submit" disabled={add.isPending} className={btnPrimary}>
+        {add.isPending ? 'Создаём…' : 'Создать цель'}
+      </button>
+    </form>
+  )
+}
+
+/* ---------- Страница для общего пространства ---------- */
+
+function SharedGoals() {
+  const { space, spaces } = useSpace()
+  const personal = spaces.find((s) => s.type === 'personal')
+
+  const { data: goals = [], isLoading, error } = useGoals(space.id)
+  const { data: contribs = [] } = useGoalContributions(space.id)
+  const { data: members = [] } = useSpaceMembers(space.id)
+  const { data: myAll = [] } = useWallets(personal?.id ?? '')
+  const { data: sharedAll = [] } = useWallets(space.id)
+
+  const myWallets = personal ? myAll.filter((w) => !w.archived) : []
+  const sharedWallets = sharedAll.filter((w) => !w.archived)
+
+  return (
+    <div className="space-y-4">
+      {isLoading && <p className="text-slate-500">Загрузка…</p>}
+      {error && <p className="text-red-600">Ошибка: {error.message}</p>}
+      {!isLoading && goals.length === 0 && (
+        <div className={card}>
+          <p className="text-slate-600">
+            Целей пока нет. Создайте первую ниже, например «Первый взнос на
+            квартиру».
+          </p>
+        </div>
+      )}
+
+      {goals.map((g) => (
+        <GoalCard
+          key={g.id}
+          goal={g}
+          contribs={contribs.filter((c) => c.goal_id === g.id)}
+          members={members}
+          myWallets={myWallets}
+          sharedWallets={sharedWallets}
+        />
+      ))}
+
+      <AddGoalForm />
+    </div>
+  )
+}
+
+export default function GoalsPage() {
+  const { space } = useSpace()
+
+  if (space.type !== 'shared') {
+    return (
+      <div className={card}>
+        <h1 className="text-xl font-bold text-slate-800">Цели накоплений</h1>
+        <p className="mt-2 text-slate-600">
+          Цели создаются в общем пространстве: так видно, сколько внёс каждый из
+          вас. Выберите общее пространство в переключателе вверху.
+        </p>
+      </div>
+    )
+  }
+
+  return <SharedGoals key={space.id} />
+}

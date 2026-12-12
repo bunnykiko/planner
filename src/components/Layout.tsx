@@ -8,6 +8,7 @@ const links = [
   { to: '/', label: 'Главная', end: true },
   { to: '/wallets', label: 'Кошельки', end: false },
   { to: '/transactions', label: 'Операции', end: false },
+  { to: '/goals', label: 'Цели', end: false },
   { to: '/space', label: 'Пространство', end: false },
 ]
 
