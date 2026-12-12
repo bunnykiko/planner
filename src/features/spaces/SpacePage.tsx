@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../auth/useAuth'
 import { useSpace } from './useSpace'
 import { useSpaceMembers, type SpaceMember } from './useSpaceMembers'
 import { useContributions } from './useContributions'
-import { formatMoney, today } from '../../lib/format'
+import { useWallets } from '../wallets/useWallets'
+import { formatMoney, parseAmount, today } from '../../lib/format'
 import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
 
 function translateInviteError(message: string): string {
@@ -85,7 +87,7 @@ function Contributions({
                     <span className="text-xs text-slate-400"> (вы)</span>
                   )}
                 </p>
-                <p className="text-sm text-slate-500">{pct}% взносов</p>
+                <p className="text-sm text-slate-500">{pct}% от всех взносов</p>
               </div>
               <div className="my-1 h-2 overflow-hidden rounded-full bg-slate-100">
                 <div
@@ -109,9 +111,165 @@ function Contributions({
         <span>Всего потрачено: {formatMoney(totalExpense)}</span>
       </div>
       <p className="mt-2 text-xs text-slate-400">
-        «Внёс» считается по доходам, добавленным в этом общем пространстве, а
-        «потратил» по расходам.
+        «Внёс» считается только по взносам через кнопку «Внести в общий счёт».
+        Процент показывает долю каждого во всех взносах, а не прогресс к цели.
       </p>
+    </div>
+  )
+}
+
+/* ---------- Внести в общий счёт ---------- */
+
+function ContributeBlock({ personalId }: { personalId: string }) {
+  const { space } = useSpace()
+  const qc = useQueryClient()
+
+  const { data: myWallets = [] } = useWallets(personalId)
+  const { data: sharedWallets = [] } = useWallets(space.id)
+
+  const mine = myWallets.filter((w) => !w.archived)
+  const shared = sharedWallets.filter((w) => !w.archived)
+
+  const [fromId, setFromId] = useState('')
+  const [toId, setToId] = useState('')
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(today())
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+
+  const from = fromId || mine[0]?.id || ''
+  const to = toId || shared[0]?.id || ''
+
+  const contribute = useMutation({
+    mutationFn: async (v: { amount: number }) => {
+      const { error } = await supabase.rpc('contribute_to_shared', {
+        p_from_wallet: from,
+        p_to_wallet: to,
+        p_amount: v.amount,
+        p_date: date,
+        p_note: note.trim() || null,
+      })
+      if (error) throw error
+    },
+    onSuccess: async (_d, v) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['wallets'] }),
+        qc.invalidateQueries({ queryKey: ['transactions'] }),
+        qc.invalidateQueries({ queryKey: ['contributions', space.id] }),
+      ])
+      setDone(`Внесено ${formatMoney(v.amount)}`)
+      setAmount('')
+      setNote('')
+    },
+    onError: (e) => setError(e.message),
+  })
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    setDone('')
+    const value = parseAmount(amount)
+    if (!Number.isFinite(value) || value <= 0) {
+      setError('Введите сумму больше нуля')
+      return
+    }
+    if (!from || !to) {
+      setError('Выберите оба кошелька')
+      return
+    }
+    contribute.mutate({ amount: value })
+  }
+
+  return (
+    <div className={card}>
+      <h2 className="mb-1 font-semibold text-slate-700">Внести в общий счёт</h2>
+      <p className="mb-3 text-sm text-slate-500">
+        Деньги спишутся с вашего личного кошелька и появятся на общем. Эта
+        сумма попадёт в «Кто сколько вложил».
+      </p>
+
+      {mine.length === 0 ? (
+        <p className="text-sm text-slate-600">
+          Сначала добавьте кошелёк в личном пространстве (переключитесь на
+          «Личное» вверху, вкладка «Кошельки»).
+        </p>
+      ) : shared.length === 0 ? (
+        <p className="text-sm text-slate-600">
+          В этом общем пространстве ещё нет кошелька.{' '}
+          <Link to="/wallets" className="text-indigo-600 hover:underline">
+            Добавьте общий кошелёк
+          </Link>
+          .
+        </p>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">
+                С моего кошелька
+              </label>
+              <select
+                className={inputClass}
+                value={from}
+                onChange={(e) => setFromId(e.target.value)}
+              >
+                {mine.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({formatMoney(w.balance)})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">
+                На общий кошелёк
+              </label>
+              <select
+                className={inputClass}
+                value={to}
+                onChange={(e) => setToId(e.target.value)}
+              >
+                {shared.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              className={inputClass}
+              inputMode="decimal"
+              placeholder="Сумма, ₽"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+            <input
+              type="date"
+              className={inputClass}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+
+          <input
+            className={inputClass}
+            placeholder="Заметка (необязательно)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          {done && <p className="text-sm text-green-600">{done} ✓</p>}
+
+          <button type="submit" disabled={contribute.isPending} className={btnPrimary}>
+            {contribute.isPending ? 'Вносим…' : 'Внести'}
+          </button>
+        </form>
+      )}
     </div>
   )
 }
@@ -120,11 +278,13 @@ function Contributions({
 
 function SharedBlocks() {
   const { user } = useAuth()
-  const { space } = useSpace()
+  const { space, spaces } = useSpace()
   const qc = useQueryClient()
   const { data: members = [], isLoading } = useSpaceMembers(space.id)
   const [code, setCode] = useState('')
   const [copied, setCopied] = useState(false)
+
+  const personal = spaces.find((s) => s.type === 'personal')
 
   const invite = useMutation({
     mutationFn: async () => {
@@ -169,6 +329,10 @@ function SharedBlocks() {
 
   return (
     <>
+      {personal && <ContributeBlock personalId={personal.id} />}
+
+      <Contributions spaceId={space.id} members={members} />
+
       <div className={card}>
         <h2 className="mb-3 font-semibold text-slate-700">Участники</h2>
         {isLoading && <p className="text-slate-500">Загрузка…</p>}
@@ -215,8 +379,6 @@ function SharedBlocks() {
           )}
         </div>
       </div>
-
-      <Contributions spaceId={space.id} members={members} />
 
       <div className="text-center">
         <button

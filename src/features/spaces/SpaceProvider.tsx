@@ -17,13 +17,21 @@ export default function SpaceProvider({ children }: { children: ReactNode }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['spaces', user?.id],
     queryFn: async () => {
+      if (!user) return []
+      // только МОИ строки членства (иначе общее пространство дублируется
+      // по одной записи на каждого участника)
       const { data, error } = await supabase
         .from('space_members')
         .select('spaces(id, name, type)')
+        .eq('user_id', user.id)
       if (error) throw error
-      const list = (data as unknown as Row[])
-        .map((r) => r.spaces)
-        .filter((s): s is SpaceInfo => s !== null)
+
+      const unique = new Map<string, SpaceInfo>()
+      for (const r of data as unknown as Row[]) {
+        if (r.spaces) unique.set(r.spaces.id, r.spaces)
+      }
+      const list = Array.from(unique.values())
+
       // личное сначала, потом общие
       list.sort((a, b) =>
         a.type === b.type
