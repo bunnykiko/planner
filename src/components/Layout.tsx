@@ -8,6 +8,7 @@ const links = [
   { to: '/', label: 'Главная', end: true },
   { to: '/wallets', label: 'Кошельки', end: false },
   { to: '/transactions', label: 'Операции', end: false },
+  { to: '/space', label: 'Пространство', end: false },
 ]
 
 function Shell() {
@@ -17,7 +18,7 @@ function Shell() {
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3">
-          <nav className="flex gap-1">
+          <nav className="flex flex-wrap gap-1">
             {links.map((l) => (
               <NavLink
                 key={l.to}
