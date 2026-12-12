@@ -6,6 +6,7 @@ import { btnGhost } from './ui'
 
 const links = [
   { to: '/', label: 'Главная', end: true },
+  { to: '/tasks', label: 'Задачи', end: false },
   { to: '/wallets', label: 'Кошельки', end: false },
   { to: '/transactions', label: 'Операции', end: false },
   { to: '/goals', label: 'Цели', end: false },
