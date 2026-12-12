@@ -1,18 +1,20 @@
 @import "tailwindcss";
 
 @theme {
-  /* Тёплые нейтральные цвета вместо холодных серых.
-     Самые светлые тона текста (400–500) сделаны тёмными, чтобы всё читалось. */
-  --color-slate-50: #fbf6ee;
-  --color-slate-100: #f4ece0;
-  --color-slate-200: #e8dccb;
-  --color-slate-300: #b8a68d;
-  --color-slate-400: #77675a;
-  --color-slate-500: #65564a;
-  --color-slate-600: #52443a;
-  --color-slate-700: #41352c;
-  --color-slate-800: #30271f;
-  --color-slate-900: #211a14;
+  /* Слегка тёплый «белый» для карточек и полей: меньше слепит, чем чистый белый */
+  --color-white: #fffcf7;
+
+  /* Тёплые нейтральные цвета вместо холодных серых */
+  --color-slate-50: #f6efe3;
+  --color-slate-100: #efe5d6;
+  --color-slate-200: #e2d4c0;
+  --color-slate-300: #bfae96;
+  --color-slate-400: #7d6e61;
+  --color-slate-500: #6b5d51;
+  --color-slate-600: #5a4d42;
+  --color-slate-700: #4a3e34;
+  --color-slate-800: #3b3128;
+  --color-slate-900: #2e251e;
 
   /* Терракота вместо фиолетового (старые классы indigo-* подхватывают её сами) */
   --color-indigo-50: #fdf2ec;
@@ -26,7 +28,7 @@
   --color-indigo-800: #6f2d12;
   --color-indigo-900: #54220e;
 
-  /* Доходы и расходы: темнее обычных, чтобы текст был контрастным */
+  /* Доходы и расходы: тёмные оттенки, чтобы текст читался */
   --color-emerald-500: #059669;
   --color-emerald-600: #047857;
   --color-green-600: #15803d;
@@ -35,14 +37,28 @@
 }
 
 @layer base {
+  /* Компьютер: обычный размер 16px */
   html {
-    font-size: 112.5%; /* 18px вместо стандартных 16px */
+    font-size: 100%;
   }
   html[data-fontsize='large'] {
-    font-size: 125%;
+    font-size: 112.5%;
   }
   html[data-fontsize='xlarge'] {
-    font-size: 140%;
+    font-size: 125%;
+  }
+
+  /* Телефон: крупнее, чтобы удобнее читать и нажимать */
+  @media (max-width: 1023px) {
+    html {
+      font-size: 112.5%;
+    }
+    html[data-fontsize='large'] {
+      font-size: 125%;
+    }
+    html[data-fontsize='xlarge'] {
+      font-size: 140%;
+    }
   }
 
   body {
