@@ -24,18 +24,19 @@ function GoalCard({
   goal,
   contribs,
   members,
-  myWallets,
-  sharedWallets,
+  fromWallets,
+  toWallets,
 }: {
   goal: Goal
   contribs: GoalContribution[]
   members: SpaceMember[]
-  myWallets: Wallet[]
-  sharedWallets: Wallet[]
+  fromWallets: Wallet[] // откуда вносим
+  toWallets: Wallet[] // куда вносим
 }) {
   const { space } = useSpace()
   const { user } = useAuth()
   const qc = useQueryClient()
+  const shared = space.type === 'shared'
 
   const [open, setOpen] = useState(false)
   const [fromId, setFromId] = useState('')
@@ -43,8 +44,10 @@ function GoalCard({
   const [amount, setAmount] = useState('')
   const [error, setError] = useState('')
 
-  const from = fromId || myWallets[0]?.id || ''
-  const to = toId || sharedWallets[0]?.id || ''
+  const from = fromId || fromWallets[0]?.id || ''
+  // в личном пространстве перевод «в тот же кошелёк» не имеет смысла
+  const toOptions = shared ? toWallets : toWallets.filter((w) => w.id !== from)
+  const to = toOptions.find((w) => w.id === toId)?.id ?? toOptions[0]?.id ?? ''
 
   const saved = contribs.reduce((s, c) => s + c.amount, 0)
   const left = Math.max(goal.target_amount - saved, 0)
@@ -71,21 +74,36 @@ function GoalCard({
       hint = 'Срок прошёл'
     } else {
       const months = Math.max(1, Math.ceil(days / 30))
-      hint = `До ${formatDate(goal.deadline)} осталось дней: ${days}. Нужно откладывать примерно ${formatMoney(Math.ceil(left / months))} в месяц вместе.`
+      hint = `До ${formatDate(goal.deadline)} осталось дней: ${days}. Нужно откладывать примерно ${formatMoney(Math.ceil(left / months))} в месяц${shared ? ' вместе' : ''}.`
     }
   }
 
   const contribute = useMutation({
     mutationFn: async (value: number) => {
-      const { error } = await supabase.rpc('contribute_to_shared', {
-        p_from_wallet: from,
-        p_to_wallet: to,
-        p_amount: value,
-        p_date: today(),
-        p_note: `Цель: ${goal.name}`,
-        p_goal_id: goal.id,
-      })
-      if (error) throw error
+      if (shared) {
+        const { error } = await supabase.rpc('contribute_to_shared', {
+          p_from_wallet: from,
+          p_to_wallet: to,
+          p_amount: value,
+          p_date: today(),
+          p_note: `Цель: ${goal.name}`,
+          p_goal_id: goal.id,
+        })
+        if (error) throw error
+      } else {
+        // личная цель: перевод между своими кошельками с привязкой к цели
+        const { error } = await supabase.from('transactions').insert({
+          space_id: space.id,
+          type: 'transfer',
+          wallet_id: from,
+          to_wallet_id: to,
+          amount: value,
+          date: today(),
+          note: `Цель: ${goal.name}`,
+          goal_id: goal.id,
+        })
+        if (error) throw error
+      }
     },
     onSuccess: async () => {
       await Promise.all([
@@ -137,6 +155,80 @@ function GoalCard({
     }
   }
 
+  let formBody
+  if (shared && fromWallets.length === 0) {
+    formBody = (
+      <p className="mt-3 text-sm text-slate-600">
+        Сначала добавьте кошелёк в личном пространстве (переключитесь на
+        «Личное» вверху, вкладка «Кошельки»).
+      </p>
+    )
+  } else if (shared && toWallets.length === 0) {
+    formBody = (
+      <p className="mt-3 text-sm text-slate-600">
+        В этом общем пространстве нет кошелька.{' '}
+        <Link to="/wallets" className="text-indigo-600 hover:underline">
+          Добавьте общий кошелёк
+        </Link>
+        .
+      </p>
+    )
+  } else if (!shared && fromWallets.length < 2) {
+    formBody = (
+      <p className="mt-3 text-sm text-slate-600">
+        Чтобы откладывать на цель, нужно минимум два кошелька: откуда и куда
+        (например, карта и накопительный счёт).{' '}
+        <Link to="/wallets" className="text-indigo-600 hover:underline">
+          Добавить кошелёк
+        </Link>
+        .
+      </p>
+    )
+  } else {
+    formBody = (
+      <form
+        onSubmit={handleSubmit}
+        className="mt-3 space-y-3 rounded-lg bg-slate-50 p-3"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <select
+            className={inputClass}
+            value={from}
+            onChange={(e) => setFromId(e.target.value)}
+          >
+            {fromWallets.map((w) => (
+              <option key={w.id} value={w.id}>
+                Из: {w.name} ({formatMoney(w.balance)})
+              </option>
+            ))}
+          </select>
+          <select
+            className={inputClass}
+            value={to}
+            onChange={(e) => setToId(e.target.value)}
+          >
+            {toOptions.map((w) => (
+              <option key={w.id} value={w.id}>
+                В: {w.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <input
+          className={inputClass}
+          inputMode="decimal"
+          placeholder="Сумма, ₽"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <button type="submit" disabled={contribute.isPending} className={btnPrimary}>
+          {contribute.isPending ? 'Вносим…' : 'Внести'}
+        </button>
+      </form>
+    )
+  }
+
   return (
     <div className={card}>
       <div className="flex items-start justify-between gap-3">
@@ -159,27 +251,29 @@ function GoalCard({
         ))}
       </div>
 
-      <ul className="space-y-1 text-sm">
-        {people.map((p) => (
-          <li key={p.id} className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-slate-700">
-              <span className={`inline-block h-3 w-3 rounded-full ${p.color}`} />
-              {p.name}
-              {p.id === user?.id && (
-                <span className="text-xs text-slate-400">(вы)</span>
-              )}
-            </span>
-            <span className="font-medium text-slate-800">
-              {formatMoney(p.amount)}
-              {saved > 0 && (
-                <span className="ml-1 text-xs text-slate-400">
-                  ({Math.round((p.amount / saved) * 100)}%)
-                </span>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {shared && (
+        <ul className="space-y-1 text-sm">
+          {people.map((p) => (
+            <li key={p.id} className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-slate-700">
+                <span className={`inline-block h-3 w-3 rounded-full ${p.color}`} />
+                {p.name}
+                {p.id === user?.id && (
+                  <span className="text-xs text-slate-400">(вы)</span>
+                )}
+              </span>
+              <span className="font-medium text-slate-800">
+                {formatMoney(p.amount)}
+                {saved > 0 && (
+                  <span className="ml-1 text-xs text-slate-400">
+                    ({Math.round((p.amount / saved) * 100)}%)
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <p className="mt-3 text-sm text-slate-600">
         {left > 0 ? `Осталось накопить: ${formatMoney(left)}` : '🎉 Цель достигнута!'}
@@ -195,59 +289,7 @@ function GoalCard({
         </button>
       </div>
 
-      {open &&
-        (myWallets.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-600">
-            Сначала добавьте кошелёк в личном пространстве (переключитесь на
-            «Личное» вверху, вкладка «Кошельки»).
-          </p>
-        ) : sharedWallets.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-600">
-            В этом общем пространстве нет кошелька.{' '}
-            <Link to="/wallets" className="text-indigo-600 hover:underline">
-              Добавьте общий кошелёк
-            </Link>
-            .
-          </p>
-        ) : (
-          <form onSubmit={handleSubmit} className="mt-3 space-y-3 rounded-lg bg-slate-50 p-3">
-            <div className="grid grid-cols-2 gap-3">
-              <select
-                className={inputClass}
-                value={from}
-                onChange={(e) => setFromId(e.target.value)}
-              >
-                {myWallets.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    Из: {w.name} ({formatMoney(w.balance)})
-                  </option>
-                ))}
-              </select>
-              <select
-                className={inputClass}
-                value={to}
-                onChange={(e) => setToId(e.target.value)}
-              >
-                {sharedWallets.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    В: {w.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <input
-              className={inputClass}
-              inputMode="decimal"
-              placeholder="Сумма, ₽"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            <button type="submit" disabled={contribute.isPending} className={btnPrimary}>
-              {contribute.isPending ? 'Вносим…' : 'Внести'}
-            </button>
-          </form>
-        ))}
+      {open && formBody}
     </div>
   )
 }
@@ -301,7 +343,11 @@ function AddGoalForm() {
       <h2 className="font-semibold text-slate-700">Новая цель</h2>
       <input
         className={inputClass}
-        placeholder="Например: Первый взнос на квартиру"
+        placeholder={
+          space.type === 'shared'
+            ? 'Например: Первый взнос на квартиру'
+            : 'Например: Новый ноутбук'
+        }
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
@@ -330,31 +376,44 @@ function AddGoalForm() {
   )
 }
 
-/* ---------- Страница для общего пространства ---------- */
+/* ---------- Страница ---------- */
 
-function SharedGoals() {
+function GoalsContent() {
   const { space, spaces } = useSpace()
+  const shared = space.type === 'shared'
   const personal = spaces.find((s) => s.type === 'personal')
 
   const { data: goals = [], isLoading, error } = useGoals(space.id)
   const { data: contribs = [] } = useGoalContributions(space.id)
   const { data: members = [] } = useSpaceMembers(space.id)
-  const { data: myAll = [] } = useWallets(personal?.id ?? '')
-  const { data: sharedAll = [] } = useWallets(space.id)
+  const { data: currentAll = [] } = useWallets(space.id)
+  const { data: myAll = [] } = useWallets(personal?.id ?? space.id)
 
-  const myWallets = personal ? myAll.filter((w) => !w.archived) : []
-  const sharedWallets = sharedAll.filter((w) => !w.archived)
+  const currentWallets = currentAll.filter((w) => !w.archived)
+  const myWallets = myAll.filter((w) => !w.archived)
+
+  // общее: из моих личных в общие; личное: между кошельками текущего пространства
+  const fromWallets = shared ? myWallets : currentWallets
+  const toWallets = currentWallets
 
   return (
     <div className="space-y-4">
+      <div className={card}>
+        <h1 className="text-xl font-bold text-slate-800">
+          {shared ? '👥' : '👤'} Цели накоплений: {space.name}
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          {shared
+            ? 'Общие цели видны всем участникам, видно и кто сколько внёс.'
+            : 'Личные цели видите только вы.'}
+        </p>
+      </div>
+
       {isLoading && <p className="text-slate-500">Загрузка…</p>}
       {error && <p className="text-red-600">Ошибка: {error.message}</p>}
       {!isLoading && goals.length === 0 && (
         <div className={card}>
-          <p className="text-slate-600">
-            Целей пока нет. Создайте первую ниже, например «Первый взнос на
-            квартиру».
-          </p>
+          <p className="text-slate-600">Целей пока нет. Создайте первую ниже.</p>
         </div>
       )}
 
@@ -364,8 +423,8 @@ function SharedGoals() {
           goal={g}
           contribs={contribs.filter((c) => c.goal_id === g.id)}
           members={members}
-          myWallets={myWallets}
-          sharedWallets={sharedWallets}
+          fromWallets={fromWallets}
+          toWallets={toWallets}
         />
       ))}
 
@@ -376,18 +435,5 @@ function SharedGoals() {
 
 export default function GoalsPage() {
   const { space } = useSpace()
-
-  if (space.type !== 'shared') {
-    return (
-      <div className={card}>
-        <h1 className="text-xl font-bold text-slate-800">Цели накоплений</h1>
-        <p className="mt-2 text-slate-600">
-          Цели создаются в общем пространстве: так видно, сколько внёс каждый из
-          вас. Выберите общее пространство в переключателе вверху.
-        </p>
-      </div>
-    )
-  }
-
-  return <SharedGoals key={space.id} />
+  return <GoalsContent key={space.id} />
 }

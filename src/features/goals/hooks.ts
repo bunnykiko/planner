@@ -35,6 +35,7 @@ export function useGoals(spaceId: string) {
   })
 }
 
+// В общем пространстве взносы это доходы, в личном это переводы между кошельками
 export function useGoalContributions(spaceId: string) {
   return useQuery({
     queryKey: ['goal-contribs', spaceId],
@@ -43,7 +44,7 @@ export function useGoalContributions(spaceId: string) {
         .from('transactions')
         .select('goal_id, created_by, amount')
         .eq('space_id', spaceId)
-        .eq('type', 'income')
+        .in('type', ['income', 'transfer'])
         .not('goal_id', 'is', null)
       if (error) throw error
       return (data ?? []).map((t) => ({
