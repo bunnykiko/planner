@@ -10,6 +10,7 @@ import { useWallets } from '../wallets/useWallets'
 import { formatMoney, parseAmount, today } from '../../lib/format'
 import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
 
+
 function translateInviteError(message: string): string {
   if (message.includes('invite not found')) {
     return 'Код не найден, уже использован или просрочен'
@@ -17,7 +18,17 @@ function translateInviteError(message: string): string {
   return message
 }
 
+
+function translateLeaveError(message: string): string {
+  if (message.includes('last member')) {
+    return 'Вы последний участник, поэтому выйти нельзя: пространство и его данные пропали бы. Сначала пригласите другого человека.'
+  }
+  return message
+}
+
+
 /* ---------- Кто сколько вложил ---------- */
+
 
 function Contributions({
   spaceId,
@@ -30,10 +41,12 @@ function Contributions({
   const [period, setPeriod] = useState<'all' | 'month'>('all')
   const [month, setMonth] = useState(today().slice(0, 7))
 
+
   const { data = [], isLoading, error } = useContributions(
     spaceId,
     period === 'month' ? month : null,
   )
+
 
   const byUser = new Map(data.map((c) => [c.user_id, c]))
   const nameOf = new Map(members.map((m) => [m.user_id, m.name]))
@@ -42,6 +55,7 @@ function Contributions({
   )
   const totalIncome = data.reduce((s, c) => s + c.income, 0)
   const totalExpense = data.reduce((s, c) => s + c.expense, 0)
+
 
   return (
     <div className={card}>
@@ -67,16 +81,22 @@ function Contributions({
         </div>
       </div>
 
+
       {isLoading && <p className="text-slate-500">Загрузка…</p>}
       {error && <p className="text-red-600">Ошибка: {error.message}</p>}
+
 
       <ul className="space-y-4">
         {ids.map((id) => {
           const c = byUser.get(id)
           const income = c?.income ?? 0
           const expense = c?.expense ?? 0
-          const pct = totalIncome > 0 ? Math.round((income / totalIncome) * 100) : 0
+          const pct =
+            totalIncome > 0
+              ? Math.max(0, Math.min(100, Math.round((income / totalIncome) * 100)))
+              : 0
           const name = nameOf.get(id) ?? 'Бывший участник'
+
 
           return (
             <li key={id}>
@@ -106,29 +126,36 @@ function Contributions({
         })}
       </ul>
 
+
       <div className="mt-4 flex justify-between border-t border-slate-100 pt-3 text-sm text-slate-600">
         <span>Всего внесено: {formatMoney(totalIncome)}</span>
         <span>Всего потрачено: {formatMoney(totalExpense)}</span>
       </div>
       <p className="mt-2 text-xs text-slate-400">
-        «Внёс» считается только по взносам через кнопку «Внести в общий счёт».
-        Процент показывает долю каждого во всех взносах, а не прогресс к цели.
+        «Внёс» считается по взносам через кнопки «Внести в общий счёт» и «Внести
+        в цель», за вычетом денег, которые человек забрал из целей. Процент
+        показывает долю каждого во всех взносах, а не прогресс к цели.
       </p>
     </div>
   )
 }
 
+
 /* ---------- Внести в общий счёт ---------- */
+
 
 function ContributeBlock({ personalId }: { personalId: string }) {
   const { space } = useSpace()
   const qc = useQueryClient()
 
+
   const { data: myWallets = [] } = useWallets(personalId)
   const { data: sharedWallets = [] } = useWallets(space.id)
 
+
   const mine = myWallets.filter((w) => !w.archived)
   const shared = sharedWallets.filter((w) => !w.archived)
+
 
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
@@ -138,8 +165,10 @@ function ContributeBlock({ personalId }: { personalId: string }) {
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
 
+
   const from = fromId || mine[0]?.id || ''
   const to = toId || shared[0]?.id || ''
+
 
   const contribute = useMutation({
     mutationFn: async (v: { amount: number }) => {
@@ -157,6 +186,7 @@ function ContributeBlock({ personalId }: { personalId: string }) {
         qc.invalidateQueries({ queryKey: ['wallets'] }),
         qc.invalidateQueries({ queryKey: ['transactions'] }),
         qc.invalidateQueries({ queryKey: ['contributions', space.id] }),
+        qc.invalidateQueries({ queryKey: ['calendar'] }),
       ])
       setDone(`Внесено ${formatMoney(v.amount)}`)
       setAmount('')
@@ -164,6 +194,7 @@ function ContributeBlock({ personalId }: { personalId: string }) {
     },
     onError: (e) => setError(e.message),
   })
+
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -181,6 +212,7 @@ function ContributeBlock({ personalId }: { personalId: string }) {
     contribute.mutate({ amount: value })
   }
 
+
   return (
     <div className={card}>
       <h2 className="mb-1 font-semibold text-slate-700">Внести в общий счёт</h2>
@@ -188,6 +220,7 @@ function ContributeBlock({ personalId }: { personalId: string }) {
         Деньги спишутся с вашего личного кошелька и появятся на общем. Эта
         сумма попадёт в «Кто сколько вложил».
       </p>
+
 
       {mine.length === 0 ? (
         <p className="text-sm text-slate-600">
@@ -239,6 +272,7 @@ function ContributeBlock({ personalId }: { personalId: string }) {
             </div>
           </div>
 
+
           <div className="grid grid-cols-2 gap-3">
             <input
               className={inputClass}
@@ -255,6 +289,7 @@ function ContributeBlock({ personalId }: { personalId: string }) {
             />
           </div>
 
+
           <input
             className={inputClass}
             placeholder="Заметка (необязательно)"
@@ -262,8 +297,10 @@ function ContributeBlock({ personalId }: { personalId: string }) {
             onChange={(e) => setNote(e.target.value)}
           />
 
+
           {error && <p className="text-sm text-red-600">{error}</p>}
           {done && <p className="text-sm text-green-600">{done} ✓</p>}
+
 
           <button type="submit" disabled={contribute.isPending} className={btnPrimary}>
             {contribute.isPending ? 'Вносим…' : 'Внести'}
@@ -274,7 +311,9 @@ function ContributeBlock({ personalId }: { personalId: string }) {
   )
 }
 
+
 /* ---------- Участники, приглашение, выход ---------- */
+
 
 function SharedBlocks() {
   const { user } = useAuth()
@@ -284,7 +323,9 @@ function SharedBlocks() {
   const [code, setCode] = useState('')
   const [copied, setCopied] = useState(false)
 
+
   const personal = spaces.find((s) => s.type === 'personal')
+
 
   const invite = useMutation({
     mutationFn: async () => {
@@ -301,6 +342,7 @@ function SharedBlocks() {
     onError: (e) => alert('Не получилось создать код: ' + e.message),
   })
 
+
   const leave = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.rpc('leave_space', {
@@ -311,27 +353,35 @@ function SharedBlocks() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['spaces'] })
     },
-    onError: (e) => alert('Не получилось выйти: ' + e.message),
+    onError: (e) => alert(translateLeaveError(e.message)),
   })
+
 
   async function copy() {
     await navigator.clipboard.writeText(code)
     setCopied(true)
   }
 
+
   function handleLeave() {
-    const msg =
-      members.length <= 1
-        ? `Вы последний участник. Если выйти, пространство «${space.name}» и все его данные будут удалены. Продолжить?`
-        : `Выйти из «${space.name}»? Ваши операции останутся в пространстве, но доступ к нему вы потеряете.`
+    if (members.length <= 1) {
+      alert(
+        `Вы последний участник пространства «${space.name}», поэтому выйти из него нельзя: все данные пропали бы. Сначала пригласите другого человека по коду.`,
+      )
+      return
+    }
+    const msg = `Выйти из «${space.name}»? Ваши операции останутся в пространстве, но доступ к нему вы потеряете.`
     if (confirm(msg)) leave.mutate()
   }
+
 
   return (
     <>
       {personal && <ContributeBlock personalId={personal.id} />}
 
+
       <Contributions spaceId={space.id} members={members} />
+
 
       <div className={card}>
         <h2 className="mb-3 font-semibold text-slate-700">Участники</h2>
@@ -352,6 +402,7 @@ function SharedBlocks() {
           ))}
         </ul>
 
+
         <div className="mt-4 border-t border-slate-100 pt-4">
           <button
             onClick={() => invite.mutate()}
@@ -360,6 +411,7 @@ function SharedBlocks() {
           >
             {invite.isPending ? 'Создаём…' : 'Создать код приглашения'}
           </button>
+
 
           {code && (
             <div className="mt-3 rounded-lg bg-slate-50 p-3">
@@ -380,6 +432,7 @@ function SharedBlocks() {
         </div>
       </div>
 
+
       <div className="text-center">
         <button
           onClick={handleLeave}
@@ -393,13 +446,16 @@ function SharedBlocks() {
   )
 }
 
+
 /* ---------- Присоединиться по коду ---------- */
+
 
 function JoinBlock() {
   const { setSpaceId } = useSpace()
   const qc = useQueryClient()
   const [joinCode, setJoinCode] = useState('')
   const [error, setError] = useState('')
+
 
   const join = useMutation({
     mutationFn: async (c: string) => {
@@ -415,6 +471,7 @@ function JoinBlock() {
     onError: (e) => setError(translateInviteError(e.message)),
   })
 
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
@@ -425,6 +482,7 @@ function JoinBlock() {
     }
     join.mutate(c)
   }
+
 
   return (
     <form onSubmit={handleSubmit} className={`${card} space-y-3`}>
@@ -448,10 +506,13 @@ function JoinBlock() {
   )
 }
 
+
 /* ---------- Страница ---------- */
+
 
 export default function SpacePage() {
   const { space } = useSpace()
+
 
   return (
     <div className="space-y-4">
@@ -466,7 +527,9 @@ export default function SpacePage() {
         </p>
       </div>
 
+
       {space.type === 'shared' && <SharedBlocks key={space.id} />}
+
 
       <JoinBlock />
     </div>
