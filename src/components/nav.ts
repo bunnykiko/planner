@@ -15,7 +15,6 @@ export const bottomTabs: NavItem[] = [
 
 // Раздел «Ещё» на телефоне
 export const moreItems: NavItem[] = [
-  { to: '/transactions', label: 'Расходы и доходы', icon: '🧾', paths: ['/transactions'] },
   { to: '/goals', label: 'Цели', icon: '🎯', paths: ['/goals'] },
   { to: '/space', label: 'Общий бюджет', icon: '👥', paths: ['/space'] },
 ]
