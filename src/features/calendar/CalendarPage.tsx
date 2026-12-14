@@ -124,48 +124,53 @@ export default function CalendarPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-semibold capitalize text-slate-900">{title}</h1>
-        <div className="ml-auto flex gap-1">
-          <button onClick={() => goMonth(-1)} className={btnGhost} aria-label="Предыдущий месяц">
-            ←
+      {/* Заголовок и переключение месяцев */}
+      <div className="space-y-3">
+        <h1 className="text-2xl font-bold capitalize text-slate-900">{title}</h1>
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:max-w-md">
+          <button onClick={() => goMonth(-1)} className={`${btnGhost} sm:flex-1`}>
+            ← Назад
           </button>
-          <button onClick={goToday} className={btnGhost}>
+          <button onClick={goToday} className={`${btnGhost} sm:flex-1`}>
             Сегодня
           </button>
-          <button onClick={() => goMonth(1)} className={btnGhost} aria-label="Следующий месяц">
-            →
+          <button onClick={() => goMonth(1)} className={`${btnGhost} sm:flex-1`}>
+            Вперёд →
           </button>
         </div>
       </div>
 
       {error && (
-        <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <p className="rounded-xl bg-rose-50 p-3 text-base text-rose-700">
           Не удалось загрузить данные: {(error as Error).message}
         </p>
       )}
 
       {/* Итоги месяца */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div className={`${card} p-3`}>
-          <div className="text-xs text-slate-500">Доходы</div>
-          <div className="font-semibold text-emerald-600">{formatMoney(totals.income)}</div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={card}>
+          <div className="text-sm text-slate-600">Доходы</div>
+          <div className="mt-1 text-lg font-bold text-emerald-600">
+            {formatMoney(totals.income)}
+          </div>
         </div>
-        <div className={`${card} p-3`}>
-          <div className="text-xs text-slate-500">Расходы</div>
-          <div className="font-semibold text-rose-600">{formatMoney(totals.expense)}</div>
+        <div className={card}>
+          <div className="text-sm text-slate-600">Расходы</div>
+          <div className="mt-1 text-lg font-bold text-rose-600">
+            {formatMoney(totals.expense)}
+          </div>
         </div>
-        <div className={`${card} p-3`}>
-          <div className="text-xs text-slate-500">Запланировано</div>
-          <div className="font-semibold text-slate-700">
+        <div className={card}>
+          <div className="text-sm text-slate-600">Запланировано</div>
+          <div className="mt-1 text-lg font-bold text-slate-700">
             {totals.planned > 0 ? '+' : ''}
             {formatMoney(totals.planned)}
           </div>
         </div>
-        <div className={`${card} p-3`}>
-          <div className="text-xs text-slate-500">Итог месяца</div>
+        <div className={card}>
+          <div className="text-sm text-slate-600">Итог месяца</div>
           <div
-            className={`font-semibold ${totals.balance < 0 ? 'text-rose-600' : 'text-slate-900'}`}
+            className={`mt-1 text-lg font-bold ${totals.balance < 0 ? 'text-rose-600' : 'text-slate-900'}`}
           >
             {totals.balance > 0 ? '+' : ''}
             {formatMoney(totals.balance)}
@@ -173,117 +178,170 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      {/* Сетка */}
-      <div className={`${card} p-2 sm:p-3`}>
-        <div className="mb-1 grid grid-cols-7 gap-1">
-          {WEEKDAYS.map((w, i) => (
-            <div
-              key={w}
-              className={`text-center text-xs font-medium ${i >= 5 ? 'text-rose-400' : 'text-slate-400'}`}
-            >
-              {w}
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7 gap-1">
-          {cells.map((d, i) => {
-            if (d === null) return <div key={`e${i}`} />
-            const key = dateKey(year, month, d)
-            const info = byDay.get(key)
-            const isToday = key === todayKey
-            const isSelected = key === selected
-            return (
-              <button
-                key={key}
-                onClick={() => setSelected(key)}
-                className={`flex min-h-16 flex-col items-stretch rounded-lg border p-1 text-left sm:min-h-24 sm:p-1.5 ${
-                  isSelected
-                    ? 'border-indigo-500 bg-indigo-50'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
+      {/* Сетка месяца */}
+      <div className={card}>
+        <div className="-mx-2 sm:mx-0">
+          <div className="mb-2 grid grid-cols-7 gap-1">
+            {WEEKDAYS.map((w, i) => (
+              <div
+                key={w}
+                className={`text-center text-sm font-semibold ${
+                  i >= 5 ? 'text-rose-600' : 'text-slate-600'
                 }`}
               >
-                <span
-                  className={`text-xs font-medium ${
-                    isToday
-                      ? 'inline-flex h-5 w-5 items-center justify-center self-start rounded-full bg-indigo-600 text-white'
-                      : 'text-slate-700'
+                {w}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {cells.map((d, i) => {
+              if (d === null) return <div key={`e${i}`} />
+              const key = dateKey(year, month, d)
+              const info = byDay.get(key)
+              const isToday = key === todayKey
+              const isSelected = key === selected
+              return (
+                <button
+                  key={key}
+                  onClick={() => setSelected(key)}
+                  aria-label={formatDate(key)}
+                  aria-pressed={isSelected}
+                  className={`flex min-h-14 flex-col items-stretch rounded-xl border-2 p-1 text-left sm:min-h-24 sm:p-1.5 ${
+                    isSelected
+                      ? 'border-indigo-500 bg-indigo-50'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  {d}
-                </span>
-                {info && (
-                  <span className="mt-0.5 flex flex-col text-[10px] leading-tight sm:text-xs">
-                    {info.openTasks > 0 && (
-                      <span className="text-indigo-600">● {info.openTasks}</span>
-                    )}
-                    {info.planned !== 0 && (
-                      <span className="text-slate-400">
-                        {info.planned > 0 ? '+' : '−'}
-                        {short(info.planned)}
-                      </span>
-                    )}
-                    {info.income > 0 && (
-                      <span className="text-emerald-600">+{short(info.income)}</span>
-                    )}
-                    {info.expense > 0 && (
-                      <span className="text-rose-600">−{short(info.expense)}</span>
-                    )}
+                  <span
+                    className={`text-base font-semibold ${
+                      isToday
+                        ? 'inline-flex h-7 w-7 items-center justify-center self-start rounded-full bg-indigo-600 text-white'
+                        : 'pl-1 text-slate-800'
+                    }`}
+                  >
+                    {d}
                   </span>
-                )}
-              </button>
-            )
-          })}
+
+                  {info && (
+                    <>
+                      {/* Телефон: цветные точки */}
+                      <span className="mt-1 flex flex-wrap gap-1 pl-1 sm:hidden">
+                        {info.openTasks > 0 && (
+                          <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" />
+                        )}
+                        {info.income > 0 && (
+                          <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+                        )}
+                        {info.expense > 0 && (
+                          <span className="h-2.5 w-2.5 rounded-full bg-rose-600" />
+                        )}
+                      </span>
+
+                      {/* Компьютер: подробные подписи */}
+                      <span className="mt-0.5 hidden flex-col text-xs leading-tight sm:flex">
+                        {info.openTasks > 0 && (
+                          <span className="font-medium text-indigo-600">● {info.openTasks}</span>
+                        )}
+                        {info.planned !== 0 && (
+                          <span className="text-slate-500">
+                            {info.planned > 0 ? '+' : '−'}
+                            {short(info.planned)}
+                          </span>
+                        )}
+                        {info.income > 0 && (
+                          <span className="font-medium text-emerald-600">
+                            +{short(info.income)}
+                          </span>
+                        )}
+                        {info.expense > 0 && (
+                          <span className="font-medium text-rose-600">
+                            −{short(info.expense)}
+                          </span>
+                        )}
+                      </span>
+                    </>
+                  )}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
-        <p className="mt-2 text-[11px] text-slate-400">
-          ● — невыполненные задачи · серым — запланированная сумма · зелёным и красным — фактические
-          доходы и расходы
-        </p>
+        {/* Подсказка */}
+        <div className="mt-4 space-y-1 text-sm text-slate-600">
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:hidden">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" /> задачи
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> доход
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-rose-600" /> расход
+            </span>
+          </p>
+          <p className="hidden sm:block">
+            ● — невыполненные задачи · серым — запланированная сумма · зелёным и красным —
+            фактические доходы и расходы
+          </p>
+          <p>Нажмите на день, чтобы увидеть подробности ниже.</p>
+        </div>
       </div>
 
       {/* Выбранный день */}
-      <div className={`${card} space-y-4 p-4`}>
-        <div className="flex items-center gap-2">
-          <h2 className="font-semibold text-slate-900">{formatDate(selected)}</h2>
+      <div className={`${card} space-y-4`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-xl font-bold text-slate-900">{formatDate(selected)}</h2>
           {selected === todayKey && (
-            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-700">
+            <span className="rounded-full bg-indigo-100 px-3 py-1 text-sm font-medium text-indigo-700">
               сегодня
             </span>
           )}
-          <Link to="/tasks" className="ml-auto text-sm text-indigo-600 hover:underline">
-            К задачам
+          <Link
+            to="/tasks"
+            className="ml-auto text-base font-medium text-indigo-700 underline-offset-2 hover:underline"
+          >
+            К задачам →
           </Link>
         </div>
 
-        {isLoading && <p className="text-sm text-slate-500">Загрузка…</p>}
+        {isLoading && <p className="text-base text-slate-600">Загрузка…</p>}
 
         {!isLoading && dayTasks.length === 0 && (day?.txs.length ?? 0) === 0 && (
-          <p className="text-sm text-slate-500">В этот день ничего нет.</p>
+          <p className="text-base text-slate-600">В этот день ничего нет.</p>
         )}
 
         {dayTasks.length > 0 && (
           <div>
-            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+            <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">
               Задачи
             </h3>
             <ul className="divide-y divide-slate-100">
               {dayTasks.map((t) => (
-                <li key={t.id} className="flex items-center gap-2 py-2 text-sm">
-                  <span className={t.is_done ? 'text-emerald-500' : 'text-slate-300'}>
+                <li key={t.id} className="flex items-start gap-3 py-3 text-base">
+                  <span
+                    className={`text-xl leading-6 ${
+                      t.is_done ? 'text-emerald-600' : 'text-slate-400'
+                    }`}
+                  >
                     {t.is_done ? '✓' : '○'}
                   </span>
-                  <span className={t.is_done ? 'text-slate-400 line-through' : 'text-slate-800'}>
-                    {t.title}
-                  </span>
-                  {t.due_time && (
-                    <span className="text-xs text-slate-400">{t.due_time.slice(0, 5)}</span>
-                  )}
+                  <div className="min-w-0 flex-1">
+                    <span
+                      className={t.is_done ? 'text-slate-500 line-through' : 'text-slate-900'}
+                    >
+                      {t.title}
+                    </span>
+                    {t.due_time && (
+                      <span className="ml-2 text-sm text-slate-500">{t.due_time.slice(0, 5)}</span>
+                    )}
+                  </div>
                   {t.amount != null && t.amount_type && (
                     <span
-                      className={`ml-auto whitespace-nowrap ${
+                      className={`whitespace-nowrap font-semibold ${
                         t.is_done
-                          ? 'text-slate-400'
+                          ? 'text-slate-500'
                           : t.amount_type === 'income'
                             ? 'text-emerald-600'
                             : 'text-rose-600'
@@ -291,7 +349,11 @@ export default function CalendarPage() {
                     >
                       {t.amount_type === 'income' ? '+' : '−'}
                       {formatMoney(t.amount)}
-                      {!t.is_done && <span className="text-xs text-slate-400"> план</span>}
+                      {!t.is_done && (
+                        <span className="block text-right text-xs font-normal text-slate-500">
+                          план
+                        </span>
+                      )}
                     </span>
                   )}
                 </li>
@@ -302,27 +364,27 @@ export default function CalendarPage() {
 
         {(day?.txs.length ?? 0) > 0 && (
           <div>
-            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400">
-              Операции
+            <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              Расходы и доходы
             </h3>
             <ul className="divide-y divide-slate-100">
               {day!.txs.map((x) => (
-                <li key={x.id} className="flex items-center gap-2 py-2 text-sm">
+                <li key={x.id} className="flex items-center gap-3 py-3 text-base">
                   <div className="min-w-0">
-                    <div className="truncate text-slate-800">{txLabel(x)}</div>
-                    <div className="truncate text-xs text-slate-400">
+                    <div className="truncate text-slate-900">{txLabel(x)}</div>
+                    <div className="truncate text-sm text-slate-500">
                       {names?.wallets.get(x.wallet_id) ?? '—'}
                       {x.note ? ` · ${x.note}` : ''}
                       {x.is_contribution ? ' · взнос' : ''}
                     </div>
                   </div>
                   <span
-                    className={`ml-auto whitespace-nowrap font-medium ${
+                    className={`ml-auto whitespace-nowrap font-semibold ${
                       x.type === 'income'
                         ? 'text-emerald-600'
                         : x.type === 'expense'
                           ? 'text-rose-600'
-                          : 'text-slate-500'
+                          : 'text-slate-600'
                     }`}
                   >
                     {x.type === 'income' ? '+' : x.type === 'expense' ? '−' : ''}
@@ -335,12 +397,10 @@ export default function CalendarPage() {
         )}
 
         {day && (day.income > 0 || day.expense > 0) && (
-          <div className="flex gap-4 border-t border-slate-100 pt-3 text-sm">
-            <span className="text-slate-500">
-              Итого за день:{' '}
-              <span className="font-medium text-emerald-600">+{formatMoney(day.income)}</span>{' '}
-              <span className="font-medium text-rose-600">−{formatMoney(day.expense)}</span>
-            </span>
+          <div className="border-t border-slate-200 pt-3 text-base text-slate-700">
+            Итого за день:{' '}
+            <span className="font-semibold text-emerald-600">+{formatMoney(day.income)}</span>{' '}
+            <span className="font-semibold text-rose-600">−{formatMoney(day.expense)}</span>
           </div>
         )}
       </div>
