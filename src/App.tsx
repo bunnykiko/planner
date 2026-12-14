@@ -11,6 +11,7 @@ import GoalsPage from './features/goals/GoalsPage'
 import TasksPage from './features/tasks/TasksPage'
 import CalendarPage from './features/calendar/CalendarPage'
 import DebtsPage from './features/debts/DebtsPage'
+import CushionPage from './features/cushion/CushionPage'
 
 export default function App() {
   return (
@@ -27,6 +28,7 @@ export default function App() {
             <Route path="/wallets" element={<WalletsPage />} />
             <Route path="/transactions" element={<TransactionsPage />} />
             <Route path="/debts" element={<DebtsPage />} />
+            <Route path="/cushion" element={<CushionPage />} />
             <Route path="/goals" element={<GoalsPage />} />
             <Route path="/space" element={<SpacePage />} />
           </Route>

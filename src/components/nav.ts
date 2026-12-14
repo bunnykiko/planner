@@ -18,6 +18,7 @@ export const bottomTabs: NavItem[] = [
 // Раздел «Ещё» на телефоне
 export const moreItems: NavItem[] = [
   { to: '/debts', label: 'Долги и кредиты', icon: '🏦', paths: ['/debts'] },
+  { to: '/cushion', label: 'Подушка безопасности', icon: '🛟', paths: ['/cushion'] },
   { to: '/goals', label: 'Цели', icon: '🎯', paths: ['/goals'] },
   { to: '/space', label: 'Общий бюджет', icon: '👥', paths: ['/space'] },
 ]
@@ -31,6 +32,7 @@ export const sidebarItems: NavItem[] = [
   { to: '/wallets', label: 'Мои деньги', icon: '💰', paths: ['/wallets'] },
   { to: '/transactions', label: 'Расходы и доходы', icon: '🧾', paths: ['/transactions'] },
   { to: '/debts', label: 'Долги и кредиты', icon: '🏦', paths: ['/debts'] },
+  { to: '/cushion', label: 'Подушка безопасности', icon: '🛟', paths: ['/cushion'] },
   { to: '/goals', label: 'Цели', icon: '🎯', paths: ['/goals'] },
   { to: '/space', label: 'Общий бюджет', icon: '👥', paths: ['/space'] },
 ]
