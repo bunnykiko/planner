@@ -8,17 +8,20 @@ import type { CalTask, CalTx } from './hooks'
 import { usePaySchedules } from '../pay/hooks'
 import { payDatesInRange, type PayDate } from '../pay/payDates'
 import PaySettings from '../pay/PaySettings'
+import { useDebtPayments, useDebts } from '../debts/hooks'
+import { debtDues, type DebtDue } from '../debts/debtMath'
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
 
 type DayInfo = {
   openTasks: number
-  planned: number // сумма невыполненных задач со знаком
+  planned: number // сумма невыполненных задач и неоплаченных долгов со знаком
   income: number
   expense: number
   tasks: CalTask[]
   txs: CalTx[]
   pays: PayDate[]
+  debts: DebtDue[]
 }
 
 // Короткая запись суммы для клетки: 1 500 -> 1,5к
@@ -43,6 +46,8 @@ export default function CalendarPage() {
   const { data, isLoading, error } = useCalendarMonth(space.id, year, month)
   const { data: names } = useCalendarNames(space.id)
   const { data: schedules } = usePaySchedules(space.id, isPersonal)
+  const { data: debts } = useDebts(space.id)
+  const { data: debtPayments } = useDebtPayments(space.id)
 
   const daysInMonth = new Date(year, month + 1, 0).getDate()
 
@@ -54,12 +59,27 @@ export default function CalendarPage() {
     return schedules.flatMap((s) => payDatesInRange(s, from, to))
   }, [schedules, year, month, daysInMonth])
 
+  // Платежи по долгам в этом месяце
+  const dues = useMemo(
+    () => debtDues(debts ?? [], debtPayments ?? [], year, month, todayKey),
+    [debts, debtPayments, year, month, todayKey],
+  )
+
   const byDay = useMemo(() => {
     const map = new Map<string, DayInfo>()
     const get = (d: string) => {
       let v = map.get(d)
       if (!v) {
-        v = { openTasks: 0, planned: 0, income: 0, expense: 0, tasks: [], txs: [], pays: [] }
+        v = {
+          openTasks: 0,
+          planned: 0,
+          income: 0,
+          expense: 0,
+          tasks: [],
+          txs: [],
+          pays: [],
+          debts: [],
+        }
         map.set(d, v)
       }
       return v
@@ -84,8 +104,13 @@ export default function CalendarPage() {
     for (const p of payDates) {
       get(p.date).pays.push(p)
     }
+    for (const x of dues) {
+      const d = get(x.date)
+      d.debts.push(x)
+      if (x.status !== 'paid' && x.amount != null) d.planned -= x.amount
+    }
     return map
-  }, [data, payDates])
+  }, [data, payDates, dues])
 
   const totals = useMemo(() => {
     let income = 0
@@ -130,6 +155,7 @@ export default function CalendarPage() {
   const day = byDay.get(selected)
   const dayTasks = [...(day?.tasks ?? [])].sort((a, b) => Number(a.is_done) - Number(b.is_done))
   const dayPays = day?.pays ?? []
+  const dayDebts = day?.debts ?? []
 
   function txLabel(x: CalTx): string {
     if (x.type === 'transfer') {
@@ -249,6 +275,9 @@ export default function CalendarPage() {
                         {info.pays.length > 0 && (
                           <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
                         )}
+                        {info.debts.length > 0 && (
+                          <span className="h-2.5 w-2.5 rounded-full bg-violet-600" />
+                        )}
                         {info.openTasks > 0 && (
                           <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" />
                         )}
@@ -265,6 +294,17 @@ export default function CalendarPage() {
                         {info.pays.map((p, idx) => (
                           <span key={idx} className="truncate font-medium text-amber-700">
                             💼 {p.title}
+                          </span>
+                        ))}
+                        {info.debts.map((x) => (
+                          <span
+                            key={x.debtId}
+                            className={`truncate font-medium ${
+                              x.status === 'overdue' ? 'text-rose-700' : 'text-violet-700'
+                            }`}
+                          >
+                            🏦 {x.name}
+                            {x.status === 'paid' ? ' ✓' : ''}
                           </span>
                         ))}
                         {info.openTasks > 0 && (
@@ -304,6 +344,9 @@ export default function CalendarPage() {
               </span>
             )}
             <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-violet-600" /> платёж по долгу
+            </span>
+            <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" /> задачи
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -314,8 +357,8 @@ export default function CalendarPage() {
             </span>
           </p>
           <p className="hidden sm:block">
-            💼 — день выплаты по графику · ● — невыполненные задачи · серым — запланированная
-            сумма · зелёным и красным — фактические доходы и расходы
+            💼 — день выплаты по графику · 🏦 — платёж по долгу · ● — невыполненные задачи · серым
+            — запланированная сумма · зелёным и красным — фактические доходы и расходы
           </p>
           <p>Нажмите на день, чтобы увидеть подробности ниже.</p>
         </div>
@@ -343,6 +386,7 @@ export default function CalendarPage() {
         {!isLoading &&
           dayTasks.length === 0 &&
           dayPays.length === 0 &&
+          dayDebts.length === 0 &&
           (day?.txs.length ?? 0) === 0 && (
             <p className="text-base text-slate-600">В этот день ничего нет.</p>
           )}
@@ -366,6 +410,52 @@ export default function CalendarPage() {
                       <span className="block text-right text-xs font-normal text-slate-500">
                         ожидается
                       </span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {dayDebts.length > 0 && (
+          <div>
+            <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              Платежи по долгам
+            </h3>
+            <ul className="divide-y divide-slate-100">
+              {dayDebts.map((x) => (
+                <li key={x.debtId} className="flex items-center gap-3 py-3 text-base">
+                  <span className="text-xl leading-6">🏦</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-slate-900">{x.name}</div>
+                    {x.status === 'paid' && (
+                      <div className="text-sm font-medium text-emerald-700">✓ оплачено</div>
+                    )}
+                    {x.status === 'overdue' && (
+                      <div className="text-sm font-medium text-rose-700">
+                        просрочено ·{' '}
+                        <Link to="/debts" className="underline">
+                          Оплатить
+                        </Link>
+                      </div>
+                    )}
+                    {x.status === 'upcoming' && (
+                      <div className="text-sm text-slate-500">
+                        ждёт оплаты ·{' '}
+                        <Link to="/debts" className="font-medium text-indigo-700 underline">
+                          Оплатить
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                  {x.amount != null && (
+                    <span
+                      className={`whitespace-nowrap font-semibold ${
+                        x.status === 'paid' ? 'text-slate-500' : 'text-rose-600'
+                      }`}
+                    >
+                      −{formatMoney(x.amount)}
                     </span>
                   )}
                 </li>

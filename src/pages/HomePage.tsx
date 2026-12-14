@@ -16,6 +16,8 @@ import {
   payDatesInRange,
   type PayDate,
 } from '../features/pay/payDates'
+import { useDebtPayments, useDebts } from '../features/debts/hooks'
+import { debtDues } from '../features/debts/debtMath'
 import { formatDate, formatMoney, parseAmount, today } from '../lib/format'
 import { btnGhost, btnPrimary, card, inputClass } from '../components/ui'
 
@@ -23,6 +25,15 @@ import { btnGhost, btnPrimary, card, inputClass } from '../components/ui'
 const PENDING_DAYS = 3
 
 type IncomeRow = { id: string; date: string; note: string | null; category_id: string | null }
+
+type PayItem = {
+  key: string
+  title: string
+  date: string
+  amount: number | null
+  debt: boolean
+  overdue: boolean
+}
 
 export default function HomePage() {
   const { user } = useAuth()
@@ -33,6 +44,8 @@ export default function HomePage() {
   const { data: wallets = [], isLoading } = useWallets(space.id)
   const { data: tasks = [] } = useTasks(space.id)
   const { data: schedules = [] } = usePaySchedules(space.id, isPersonal)
+  const { data: debts = [] } = useDebts(space.id)
+  const { data: debtPayments = [] } = useDebtPayments(space.id)
 
   const active = wallets.filter((w) => !w.archived)
   const total = active.reduce((s, w) => s + w.balance, 0)
@@ -47,15 +60,40 @@ export default function HomePage() {
     .filter((t) => t.due_date === t0)
     .sort((a, b) => (a.due_time ?? '').localeCompare(b.due_time ?? ''))
 
-  // ближайшие платежи: невыполненные задачи-расходы с сегодняшней или будущей датой
-  const payments = open
-    .filter((t) => t.amount !== null && t.amount_type === 'expense' && t.due_date && t.due_date >= t0)
-    .sort(
-      (a, b) =>
-        (a.due_date ?? '').localeCompare(b.due_date ?? '') ||
-        (a.due_time ?? '').localeCompare(b.due_time ?? ''),
-    )
-  const paymentsSum = payments.reduce((s, t) => s + (t.amount ?? 0), 0)
+  // ближайшие платежи: невыполненные задачи-расходы и неоплаченные платежи по долгам
+  const taskPayments = open.filter(
+    (t) => t.amount !== null && t.amount_type === 'expense' && t.due_date && t.due_date >= t0,
+  )
+
+  const nowD = new Date()
+  const horizon = addDays(t0, 31)
+  const debtItems = [0, 1]
+    .flatMap((i) => {
+      const d = new Date(nowD.getFullYear(), nowD.getMonth() + i, 1)
+      return debtDues(debts, debtPayments, d.getFullYear(), d.getMonth(), t0)
+    })
+    .filter((x) => x.status !== 'paid' && x.date <= horizon)
+
+  const payItems: PayItem[] = [
+    ...taskPayments.map((t) => ({
+      key: t.id,
+      title: t.title,
+      date: t.due_date as string,
+      amount: t.amount,
+      debt: false,
+      overdue: false,
+    })),
+    ...debtItems.map((x) => ({
+      key: `debt-${x.debtId}-${x.date}`,
+      title: x.name,
+      date: x.date,
+      amount: x.amount,
+      debt: true,
+      overdue: x.status === 'overdue',
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date))
+
+  const paymentsSum = payItems.reduce((s, p) => s + (p.amount ?? 0), 0)
 
   /* ---------- Зарплата ---------- */
 
@@ -436,36 +474,62 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {payments.length === 0 ? (
+        {payItems.length === 0 ? (
           <p className="text-base text-slate-700">
-            Запланированных платежей нет. Чтобы добавить, создайте задачу с суммой («Расход») в
-            разделе «Задачи».
+            Запланированных платежей нет. Платёж можно добавить задачей с суммой («Расход») в
+            разделе «Задачи» или записать кредит в разделе «Долги и кредиты».
           </p>
         ) : (
           <>
             <ul className="space-y-2">
-              {payments.slice(0, 5).map((t) => (
+              {payItems.slice(0, 6).map((p) => (
                 <li
-                  key={t.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-l-4 border-slate-200 border-l-red-600 bg-white p-3"
+                  key={p.key}
+                  className={`flex items-start justify-between gap-3 rounded-xl border border-l-4 border-slate-200 bg-white p-3 ${
+                    p.debt ? 'border-l-violet-600' : 'border-l-red-600'
+                  }`}
                 >
                   <div className="min-w-0">
-                    <p className="text-lg font-semibold leading-snug text-slate-900">{t.title}</p>
-                    <p className="text-base text-slate-700">
-                      📅 {t.due_date === t0 ? 'Сегодня' : formatDate(t.due_date as string)}
+                    <p className="text-lg font-semibold leading-snug text-slate-900">
+                      {p.debt ? '🏦 ' : ''}
+                      {p.title}
                     </p>
+                    <p
+                      className={`text-base ${p.overdue ? 'font-semibold text-red-600' : 'text-slate-700'}`}
+                    >
+                      {p.overdue
+                        ? `⚠ Просрочен, был ${formatDate(p.date)}`
+                        : `📅 ${p.date === t0 ? 'Сегодня' : formatDate(p.date)}`}
+                    </p>
+                    {p.debt && (
+                      <Link
+                        to="/debts"
+                        className="text-base font-semibold text-indigo-700 underline"
+                      >
+                        Оплатить
+                      </Link>
+                    )}
                   </div>
-                  <span className="shrink-0 text-lg font-bold text-red-600">
-                    −{formatMoney(t.amount ?? 0)}
-                  </span>
+                  {p.amount != null && (
+                    <span className="shrink-0 text-lg font-bold text-red-600">
+                      −{formatMoney(p.amount)}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
+            {payItems.length > 6 && (
+              <p className="text-base text-slate-700">И ещё платежей: {payItems.length - 6}</p>
+            )}
             <p className="text-base font-semibold text-slate-900">
               Всего запланировано: −{formatMoney(paymentsSum)}
             </p>
           </>
         )}
+
+        <Link to="/debts" className="block text-base font-semibold text-indigo-700 underline">
+          Долги и кредиты →
+        </Link>
       </section>
     </div>
   )
