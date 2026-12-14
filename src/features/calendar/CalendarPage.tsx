@@ -5,6 +5,9 @@ import { card, btnGhost } from '../../components/ui'
 import { formatMoney, formatDate, today } from '../../lib/format'
 import { dateKey, useCalendarMonth, useCalendarNames } from './hooks'
 import type { CalTask, CalTx } from './hooks'
+import { usePaySchedules } from '../pay/hooks'
+import { payDatesInRange, type PayDate } from '../pay/payDates'
+import PaySettings from '../pay/PaySettings'
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
 
@@ -15,6 +18,7 @@ type DayInfo = {
   expense: number
   tasks: CalTask[]
   txs: CalTx[]
+  pays: PayDate[]
 }
 
 // Короткая запись суммы для клетки: 1 500 -> 1,5к
@@ -29,6 +33,7 @@ function short(n: number): string {
 export default function CalendarPage() {
   const { space } = useSpace()
   const todayKey = today()
+  const isPersonal = space.type === 'personal'
 
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
@@ -37,13 +42,24 @@ export default function CalendarPage() {
 
   const { data, isLoading, error } = useCalendarMonth(space.id, year, month)
   const { data: names } = useCalendarNames(space.id)
+  const { data: schedules } = usePaySchedules(space.id, isPersonal)
+
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+
+  // Дни выплат в этом месяце
+  const payDates = useMemo(() => {
+    if (!schedules) return []
+    const from = dateKey(year, month, 1)
+    const to = dateKey(year, month, daysInMonth)
+    return schedules.flatMap((s) => payDatesInRange(s, from, to))
+  }, [schedules, year, month, daysInMonth])
 
   const byDay = useMemo(() => {
     const map = new Map<string, DayInfo>()
     const get = (d: string) => {
       let v = map.get(d)
       if (!v) {
-        v = { openTasks: 0, planned: 0, income: 0, expense: 0, tasks: [], txs: [] }
+        v = { openTasks: 0, planned: 0, income: 0, expense: 0, tasks: [], txs: [], pays: [] }
         map.set(d, v)
       }
       return v
@@ -65,8 +81,11 @@ export default function CalendarPage() {
       if (x.type === 'income') d.income += x.amount
       if (x.type === 'expense') d.expense += x.amount
     }
+    for (const p of payDates) {
+      get(p.date).pays.push(p)
+    }
     return map
-  }, [data])
+  }, [data, payDates])
 
   const totals = useMemo(() => {
     let income = 0
@@ -81,7 +100,6 @@ export default function CalendarPage() {
   }, [byDay])
 
   // Сетка месяца, неделя с понедельника
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
   const offset = (new Date(year, month, 1).getDay() + 6) % 7
   const cells: (number | null)[] = [
     ...Array<null>(offset).fill(null),
@@ -111,6 +129,7 @@ export default function CalendarPage() {
 
   const day = byDay.get(selected)
   const dayTasks = [...(day?.tasks ?? [])].sort((a, b) => Number(a.is_done) - Number(b.is_done))
+  const dayPays = day?.pays ?? []
 
   function txLabel(x: CalTx): string {
     if (x.type === 'transfer') {
@@ -227,6 +246,9 @@ export default function CalendarPage() {
                     <>
                       {/* Телефон: цветные точки */}
                       <span className="mt-1 flex flex-wrap gap-1 pl-1 sm:hidden">
+                        {info.pays.length > 0 && (
+                          <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                        )}
                         {info.openTasks > 0 && (
                           <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" />
                         )}
@@ -239,7 +261,12 @@ export default function CalendarPage() {
                       </span>
 
                       {/* Компьютер: подробные подписи */}
-                      <span className="mt-0.5 hidden flex-col text-xs leading-tight sm:flex">
+                      <span className="mt-0.5 hidden min-w-0 flex-col text-xs leading-tight sm:flex">
+                        {info.pays.map((p, idx) => (
+                          <span key={idx} className="truncate font-medium text-amber-700">
+                            💼 {p.title}
+                          </span>
+                        ))}
                         {info.openTasks > 0 && (
                           <span className="font-medium text-indigo-600">● {info.openTasks}</span>
                         )}
@@ -271,6 +298,11 @@ export default function CalendarPage() {
         {/* Подсказка */}
         <div className="mt-4 space-y-1 text-sm text-slate-600">
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:hidden">
+            {isPersonal && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> зарплата
+              </span>
+            )}
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" /> задачи
             </span>
@@ -282,8 +314,8 @@ export default function CalendarPage() {
             </span>
           </p>
           <p className="hidden sm:block">
-            ● — невыполненные задачи · серым — запланированная сумма · зелёным и красным —
-            фактические доходы и расходы
+            💼 — день выплаты по графику · ● — невыполненные задачи · серым — запланированная
+            сумма · зелёным и красным — фактические доходы и расходы
           </p>
           <p>Нажмите на день, чтобы увидеть подробности ниже.</p>
         </div>
@@ -308,8 +340,38 @@ export default function CalendarPage() {
 
         {isLoading && <p className="text-base text-slate-600">Загрузка…</p>}
 
-        {!isLoading && dayTasks.length === 0 && (day?.txs.length ?? 0) === 0 && (
-          <p className="text-base text-slate-600">В этот день ничего нет.</p>
+        {!isLoading &&
+          dayTasks.length === 0 &&
+          dayPays.length === 0 &&
+          (day?.txs.length ?? 0) === 0 && (
+            <p className="text-base text-slate-600">В этот день ничего нет.</p>
+          )}
+
+        {dayPays.length > 0 && (
+          <div>
+            <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              По графику
+            </h3>
+            <ul className="divide-y divide-slate-100">
+              {dayPays.map((p, idx) => (
+                <li key={idx} className="flex items-center gap-3 py-3 text-base">
+                  <span className="text-xl leading-6">💼</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-slate-900">{p.title}</div>
+                    <div className="text-sm text-slate-500">день выплаты</div>
+                  </div>
+                  {p.amount != null && (
+                    <span className="whitespace-nowrap font-semibold text-emerald-600">
+                      +{formatMoney(p.amount)}
+                      <span className="block text-right text-xs font-normal text-slate-500">
+                        ожидается
+                      </span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {dayTasks.length > 0 && (
@@ -404,6 +466,9 @@ export default function CalendarPage() {
           </div>
         )}
       </div>
+
+      {/* Настройка зарплаты: только в личном бюджете */}
+      {isPersonal && <PaySettings spaceId={space.id} />}
     </div>
   )
 }
