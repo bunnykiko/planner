@@ -3,7 +3,12 @@ import { Link, Navigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from './useAuth'
 import { translateAuthError } from './errors'
-import AuthLayout from './AuthLayout'
+import AuthLayout, {
+  AuthError,
+  AuthField,
+  PasswordField,
+  authButtonClass,
+} from './AuthLayout'
 
 export default function RegisterPage() {
   const { session } = useAuth()
@@ -22,10 +27,10 @@ export default function RegisterPage() {
     setSubmitting(true)
 
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
       options: {
-        data: { display_name: name },
+        data: { display_name: name.trim() },
         emailRedirectTo: window.location.origin,
       },
     })
@@ -42,14 +47,19 @@ export default function RegisterPage() {
   if (needConfirm) {
     return (
       <AuthLayout title="Проверьте почту">
-        <p className="text-slate-600">
-          Мы отправили письмо на <b>{email}</b>. Перейдите по ссылке из письма, чтобы
-          подтвердить регистрацию, а потом войдите.
+        <div className="mb-4 text-center text-5xl">✉️</div>
+        <p className="text-slate-700">
+          Мы отправили письмо на <b className="break-all">{email.trim()}</b>.
         </p>
-        <Link
-          to="/login"
-          className="mt-4 block text-center text-indigo-600 hover:underline"
-        >
+        <ol className="mt-4 list-decimal space-y-2 pl-6 text-slate-700">
+          <li>Откройте письмо.</li>
+          <li>Нажмите на ссылку внутри, чтобы подтвердить почту.</li>
+          <li>Вернитесь сюда и войдите.</li>
+        </ol>
+        <p className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-600">
+          Письма нет? Загляните в папку «Спам» — иногда оно попадает туда.
+        </p>
+        <Link to="/login" className={authButtonClass + ' mt-6 block text-center'}>
           Перейти ко входу
         </Link>
       </AuthLayout>
@@ -57,51 +67,45 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthLayout title="Регистрация">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <input
-          type="text"
-          required
-          placeholder="Как вас зовут"
+    <AuthLayout title="Регистрация" subtitle="Это займёт минуту.">
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <AuthField
+          label="Как вас зовут"
           value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500"
+          onChange={setName}
+          placeholder="Например, Мария"
+          autoComplete="name"
         />
-        <input
+        <AuthField
+          label="Почта"
           type="email"
-          required
-          placeholder="Почта"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500"
+          onChange={setEmail}
+          placeholder="name@mail.ru"
+          autoComplete="email"
         />
-        <input
-          type="password"
-          required
-          minLength={6}
-          placeholder="Пароль (минимум 6 символов)"
+        <PasswordField
+          label="Придумайте пароль"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500"
+          onChange={setPassword}
+          hint="Не меньше 6 символов"
+          minLength={6}
+          autoComplete="new-password"
         />
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <AuthError>{error}</AuthError>}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-lg bg-indigo-600 py-2 font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
-        >
+        <button type="submit" disabled={submitting} className={authButtonClass}>
           {submitting ? 'Создаём…' : 'Создать аккаунт'}
         </button>
       </form>
 
-      <p className="mt-4 text-center text-sm text-slate-600">
+      <div className="mt-6 border-t border-slate-200 pt-5 text-center text-slate-600">
         Уже есть аккаунт?{' '}
-        <Link to="/login" className="text-indigo-600 hover:underline">
+        <Link to="/login" className="font-semibold text-indigo-700 underline">
           Войти
         </Link>
-      </p>
+      </div>
     </AuthLayout>
   )
 }
