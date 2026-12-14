@@ -1,35 +1,51 @@
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
 import { useAuth } from '../features/auth/useAuth'
 import { useSpace } from '../features/spaces/useSpace'
 import { useWallets } from '../features/wallets/useWallets'
 import WalletCard from '../features/wallets/WalletCard'
 import { useTasks } from '../features/tasks/hooks'
-import { formatDate, formatMoney, today } from '../lib/format'
-import { btnGhost, card } from '../components/ui'
+import { usePaySchedules } from '../features/pay/hooks'
+import {
+  addDays,
+  daysBetween,
+  daysUntilText,
+  nextPayDate,
+  payDatesInRange,
+  type PayDate,
+} from '../features/pay/payDates'
+import { formatDate, formatMoney, parseAmount, today } from '../lib/format'
+import { btnGhost, btnPrimary, card, inputClass } from '../components/ui'
 
+// Сколько дней после выплаты ещё напоминать «Зарплата пришла?»
+const PENDING_DAYS = 3
+
+type IncomeRow = { id: string; date: string; note: string | null; category_id: string | null }
 
 export default function HomePage() {
   const { user } = useAuth()
   const { space } = useSpace()
+  const qc = useQueryClient()
+  const isPersonal = space.type === 'personal'
+
   const { data: wallets = [], isLoading } = useWallets(space.id)
   const { data: tasks = [] } = useTasks(space.id)
-
+  const { data: schedules = [] } = usePaySchedules(space.id, isPersonal)
 
   const active = wallets.filter((w) => !w.archived)
   const total = active.reduce((s, w) => s + w.balance, 0)
   const cushion = active.filter((w) => w.is_cushion).reduce((s, w) => s + w.balance, 0)
 
-
   const name = user?.user_metadata?.display_name ?? user?.email
   const t0 = today()
-
 
   const open = tasks.filter((t) => !t.is_done)
   const overdue = open.filter((t) => t.due_date !== null && t.due_date < t0)
   const todayTasks = open
     .filter((t) => t.due_date === t0)
     .sort((a, b) => (a.due_time ?? '').localeCompare(b.due_time ?? ''))
-
 
   // ближайшие платежи: невыполненные задачи-расходы с сегодняшней или будущей датой
   const payments = open
@@ -41,6 +57,122 @@ export default function HomePage() {
     )
   const paymentsSum = payments.reduce((s, t) => s + (t.amount ?? 0), 0)
 
+  /* ---------- Зарплата ---------- */
+
+  const windowFrom = addDays(t0, -PENDING_DAYS)
+
+  // категория дохода «Зарплата», если есть
+  const { data: salaryCategoryId = null } = useQuery({
+    queryKey: ['salary-category'],
+    enabled: isPersonal,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('categories')
+        .select('id, name')
+        .eq('type', 'income')
+      if (error) return null
+      const rows = (data ?? []) as { id: string; name: string }[]
+      return rows.find((c) => c.name.toLowerCase().includes('зарплат'))?.id ?? null
+    },
+  })
+
+  // доходы за последние дни: чтобы понять, записана ли уже выплата
+  const { data: recentIncome = [] } = useQuery({
+    queryKey: ['pay-income', space.id, windowFrom],
+    enabled: isPersonal && schedules.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('id, date, note, category_id')
+        .eq('space_id', space.id)
+        .eq('type', 'income')
+        .gte('date', windowFrom)
+      if (error) throw error
+      return (data ?? []) as IncomeRow[]
+    },
+  })
+
+  const pending: PayDate[] = isPersonal
+    ? schedules
+        .flatMap((s) => {
+          const created = s.created_at.slice(0, 10)
+          return payDatesInRange(s, windowFrom, t0).filter((p) => p.date >= created)
+        })
+        .filter(
+          (p) =>
+            !recentIncome.some(
+              (x) =>
+                x.date >= p.date &&
+                (x.note === p.title ||
+                  (salaryCategoryId !== null && x.category_id === salaryCategoryId)),
+            ),
+        )
+        .sort((a, b) => a.date.localeCompare(b.date))
+    : []
+
+  const next = isPersonal ? nextPayDate(schedules, t0) : null
+
+  // форма «Зарплата пришла»
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const [walletId, setWalletId] = useState('')
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState('')
+  const [error, setError] = useState('')
+
+  const payWalletId = active.find((w) => w.id === walletId)?.id ?? active[0]?.id ?? ''
+
+  const receive = useMutation({
+    mutationFn: async (v: { title: string; amount: number }) => {
+      const { error } = await supabase.from('transactions').insert({
+        space_id: space.id,
+        type: 'income',
+        wallet_id: payWalletId,
+        amount: v.amount,
+        date,
+        category_id: salaryCategoryId,
+        note: v.title,
+      })
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['transactions'] }),
+        qc.invalidateQueries({ queryKey: ['wallets'] }),
+        qc.invalidateQueries({ queryKey: ['calendar'] }),
+        qc.invalidateQueries({ queryKey: ['pay-income'] }),
+      ])
+      setOpenKey(null)
+      setAmount('')
+    },
+    onError: (e) => setError(e.message),
+  })
+
+  function openForm(p: PayDate) {
+    setError('')
+    setAmount(p.amount != null ? String(p.amount) : '')
+    setDate(p.date)
+    setOpenKey(`${p.scheduleId}-${p.date}`)
+  }
+
+  function handleReceive(e: FormEvent, p: PayDate) {
+    e.preventDefault()
+    setError('')
+    const value = parseAmount(amount)
+    if (!Number.isFinite(value) || value <= 0) {
+      setError('Введите сумму больше нуля')
+      return
+    }
+    if (!payWalletId) {
+      setError('Выберите кошелёк')
+      return
+    }
+    if (!date) {
+      setError('Выберите дату')
+      return
+    }
+    receive.mutate({ title: p.title, amount: value })
+  }
 
   return (
     <div className="space-y-4">
@@ -51,6 +183,146 @@ export default function HomePage() {
         </p>
       </div>
 
+      {/* ---------- Зарплата (только личный бюджет) ---------- */}
+      {isPersonal && (
+        <section className={`${card} space-y-3`}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xl font-bold text-slate-900">💼 Зарплата</h2>
+            <Link to="/calendar" className={`${btnGhost} flex items-center`}>
+              График
+            </Link>
+          </div>
+
+          {pending.map((p) => {
+            const key = `${p.scheduleId}-${p.date}`
+            const isOpen = openKey === key
+            return (
+              <div
+                key={key}
+                className="space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4"
+              >
+                <div>
+                  <p className="text-lg font-bold text-slate-900">
+                    {p.date === t0 ? 'Сегодня день выплаты' : `День выплаты был ${formatDate(p.date)}`}
+                    : {p.title}
+                  </p>
+                  {p.amount != null && (
+                    <p className="text-base text-slate-700">
+                      По графику: {formatMoney(p.amount)}
+                    </p>
+                  )}
+                </div>
+
+                {!isOpen ? (
+                  active.length === 0 ? (
+                    <p className="text-base text-slate-800">
+                      Чтобы записать доход, сначала{' '}
+                      <Link to="/wallets" className="font-semibold text-indigo-700 underline">
+                        добавьте кошелёк
+                      </Link>
+                      .
+                    </p>
+                  ) : (
+                    <button
+                      onClick={() => openForm(p)}
+                      className={`${btnPrimary} w-full sm:w-auto`}
+                    >
+                      ✓ Зарплата пришла
+                    </button>
+                  )
+                ) : (
+                  <form onSubmit={(e) => handleReceive(e, p)} className="space-y-4">
+                    <label className="block">
+                      <span className="mb-1 block text-base font-medium text-slate-800">
+                        Сколько пришло, ₽
+                      </span>
+                      <input
+                        className={inputClass}
+                        inputMode="decimal"
+                        placeholder="Например: 50000"
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                      />
+                    </label>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="mb-1 block text-base font-medium text-slate-800">
+                          На какой кошелёк
+                        </span>
+                        <select
+                          className={inputClass}
+                          value={payWalletId}
+                          onChange={(e) => setWalletId(e.target.value)}
+                        >
+                          {active.map((w) => (
+                            <option key={w.id} value={w.id}>
+                              {w.name} ({formatMoney(w.balance)})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-base font-medium text-slate-800">
+                          Дата
+                        </span>
+                        <input
+                          type="date"
+                          className={inputClass}
+                          value={date}
+                          onChange={(e) => setDate(e.target.value)}
+                        />
+                      </label>
+                    </div>
+
+                    {error && (
+                      <p className="rounded-xl bg-rose-50 p-3 text-base text-rose-700">{error}</p>
+                    )}
+
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <button type="submit" disabled={receive.isPending} className={btnPrimary}>
+                        {receive.isPending ? 'Записываем…' : '+ Записать доход'}
+                      </button>
+                      <button type="button" onClick={() => setOpenKey(null)} className={btnGhost}>
+                        Отмена
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )
+          })}
+
+          {schedules.length === 0 ? (
+            <p className="text-base text-slate-800">
+              Укажите, когда вам платят, и здесь появится «Следующая зарплата». Настроить можно в
+              разделе{' '}
+              <Link to="/calendar" className="font-semibold text-indigo-700 underline">
+                «Календарь»
+              </Link>{' '}
+              внизу страницы.
+            </p>
+          ) : next ? (
+            <div className="rounded-2xl bg-slate-100 p-4">
+              <p className="text-base text-slate-700">Следующая зарплата</p>
+              <p className="text-xl font-bold text-slate-900">
+                {formatDate(next.date)}, {daysUntilText(daysBetween(t0, next.date))}
+              </p>
+              <p className="text-base text-slate-700">
+                {next.title}
+                {next.amount != null && ` · ${formatMoney(next.amount)}`}
+              </p>
+            </div>
+          ) : (
+            pending.length === 0 && (
+              <p className="text-base text-slate-700">
+                Ближайших выплат по графику нет. Подработки записывайте как доход в разделе
+                «Расходы и доходы».
+              </p>
+            )
+          )}
+        </section>
+      )}
 
       {/* ---------- Сегодня сделать ---------- */}
       <section className={`${card} space-y-3`}>
@@ -61,13 +333,11 @@ export default function HomePage() {
           </Link>
         </div>
 
-
         {overdue.length > 0 && (
           <p className="text-base font-semibold text-red-600">
             ⚠ Просрочено задач: {overdue.length}
           </p>
         )}
-
 
         {todayTasks.length === 0 ? (
           <p className="text-base text-slate-700">На сегодня задач нет 🎉</p>
@@ -103,7 +373,6 @@ export default function HomePage() {
         )}
       </section>
 
-
       {/* ---------- Сколько денег ---------- */}
       <section className={`${card} space-y-3`}>
         <div className="flex items-center justify-between gap-3">
@@ -112,7 +381,6 @@ export default function HomePage() {
             Мои деньги
           </Link>
         </div>
-
 
         {isLoading ? (
           <p className="text-base text-slate-700">Загрузка…</p>
@@ -143,7 +411,6 @@ export default function HomePage() {
               </div>
             </div>
 
-
             <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-4 pt-1 sm:-mx-5 sm:px-5">
               {active.map((w) => (
                 <Link
@@ -160,7 +427,6 @@ export default function HomePage() {
         )}
       </section>
 
-
       {/* ---------- Ближайшие платежи ---------- */}
       <section className={`${card} space-y-3`}>
         <div className="flex items-center justify-between gap-3">
@@ -169,7 +435,6 @@ export default function HomePage() {
             Календарь
           </Link>
         </div>
-
 
         {payments.length === 0 ? (
           <p className="text-base text-slate-700">
