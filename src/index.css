@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
+
 @theme {
   /* Слегка тёплый «белый» для карточек и полей: меньше слепит, чем чистый белый */
   --color-white: #fffcf7;
+
 
   /* Тёплые нейтральные цвета вместо холодных серых */
   --color-slate-50: #f6efe3;
@@ -16,6 +18,7 @@
   --color-slate-800: #3b3128;
   --color-slate-900: #2e251e;
 
+
   /* Терракота вместо фиолетового (старые классы indigo-* подхватывают её сами) */
   --color-indigo-50: #fdf2ec;
   --color-indigo-100: #fbe2d5;
@@ -28,6 +31,7 @@
   --color-indigo-800: #6f2d12;
   --color-indigo-900: #54220e;
 
+
   /* Доходы и расходы: тёмные оттенки, чтобы текст читался */
   --color-emerald-500: #059669;
   --color-emerald-600: #047857;
@@ -35,6 +39,7 @@
   --color-red-600: #b91c1c;
   --color-rose-600: #be123c;
 }
+
 
 @layer base {
   /* Компьютер: обычный размер 16px */
@@ -47,6 +52,7 @@
   html[data-fontsize='xlarge'] {
     font-size: 125%;
   }
+
 
   /* Телефон: крупнее, чтобы удобнее читать и нажимать */
   @media (max-width: 1023px) {
@@ -61,14 +67,97 @@
     }
   }
 
+
   body {
     background-color: var(--color-slate-50);
     color: var(--color-slate-900);
     -webkit-font-smoothing: antialiased;
   }
 
+
   :focus-visible {
     outline: 3px solid var(--color-indigo-500);
     outline-offset: 2px;
   }
+}
+
+
+/* ================= Тёмная тема ================= */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: #251d17;
+
+
+  /* Нейтральные: шкала перевёрнута (50 — фон, 900 — основной текст) */
+  --color-slate-50: #1a1410;
+  --color-slate-100: #231b15;
+  --color-slate-200: #342a21;
+  --color-slate-300: #51443a;
+  --color-slate-400: #9a8b7c;
+  --color-slate-500: #b3a493;
+  --color-slate-600: #c4b6a5;
+  --color-slate-700: #d6cabb;
+  --color-slate-800: #e8dfd2;
+  --color-slate-900: #f4ede2;
+
+
+  /* Терракота: светлые оттенки становятся тёмными (фон выбранных карточек, рамки) */
+  --color-indigo-50: #3a2418;
+  --color-indigo-100: #47291a;
+  --color-indigo-200: #6a3a22;
+  --color-indigo-300: #8f4e2c;
+
+
+  /* Красный, жёлтый, зелёный: тёмные фоны плашек */
+  --color-red-50: #3a1a18;
+  --color-red-100: #4a2220;
+  --color-red-200: #6b2f2b;
+  --color-amber-50: #33260f;
+  --color-amber-100: #42310f;
+  --color-amber-200: #5c4515;
+  --color-emerald-50: #12291f;
+  --color-emerald-100: #17352a;
+  --color-emerald-200: #1f4a39;
+}
+
+
+/* Карточки, поля, шапка: «белый» фон становится тёмной поверхностью.
+   Белый текст на кнопках не меняется. */
+html[data-theme='dark'] .bg-white {
+  background-color: var(--surface);
+}
+html[data-theme='dark'] [class^='bg-white/'],
+html[data-theme='dark'] [class*=' bg-white/'] {
+  background-color: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+
+
+/* Цветной текст: на тёмном фоне нужны светлые оттенки */
+html[data-theme='dark'] .text-indigo-600,
+html[data-theme='dark'] .text-indigo-700,
+html[data-theme='dark'] .text-indigo-800,
+html[data-theme='dark'] .text-indigo-900 {
+  color: #f2a583;
+}
+html[data-theme='dark'] .text-red-600,
+html[data-theme='dark'] .text-red-700,
+html[data-theme='dark'] .text-red-800 {
+  color: #f5a39c;
+}
+html[data-theme='dark'] .text-rose-600,
+html[data-theme='dark'] .text-rose-700 {
+  color: #f5a3b3;
+}
+html[data-theme='dark'] .text-amber-700,
+html[data-theme='dark'] .text-amber-800,
+html[data-theme='dark'] .text-amber-900 {
+  color: #f3cf87;
+}
+html[data-theme='dark'] .text-emerald-500,
+html[data-theme='dark'] .text-emerald-600,
+html[data-theme='dark'] .text-emerald-700,
+html[data-theme='dark'] .text-emerald-800,
+html[data-theme='dark'] .text-green-600,
+html[data-theme='dark'] .text-green-700 {
+  color: #6fd3a5;
 }
