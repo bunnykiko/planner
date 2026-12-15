@@ -2,34 +2,33 @@
 
 
 @theme {
-  /* Слегка тёплый «белый» для карточек и полей: меньше слепит, чем чистый белый */
-  --color-white: #fffcf7;
+  --color-white: #ffffff;
 
 
-  /* Тёплые нейтральные цвета вместо холодных серых */
-  --color-slate-50: #f6efe3;
-  --color-slate-100: #efe5d6;
-  --color-slate-200: #e2d4c0;
-  --color-slate-300: #bfae96;
-  --color-slate-400: #7d6e61;
-  --color-slate-500: #6b5d51;
-  --color-slate-600: #5a4d42;
-  --color-slate-700: #4a3e34;
-  --color-slate-800: #3b3128;
-  --color-slate-900: #2e251e;
+  /* Нейтральные цвета: спокойные, с лёгкой зеленцой */
+  --color-slate-50: #f4f8f4;
+  --color-slate-100: #ebf1ec;
+  --color-slate-200: #dce5de;
+  --color-slate-300: #b4c0b7;
+  --color-slate-400: #6f7b73;
+  --color-slate-500: #5f6b63;
+  --color-slate-600: #4e5a52;
+  --color-slate-700: #3c4740;
+  --color-slate-800: #29332d;
+  --color-slate-900: #1f2822;
 
 
-  /* Терракота вместо фиолетового (старые классы indigo-* подхватывают её сами) */
-  --color-indigo-50: #fdf2ec;
-  --color-indigo-100: #fbe2d5;
-  --color-indigo-200: #f5c4aa;
-  --color-indigo-300: #ec9f78;
-  --color-indigo-400: #df7a4c;
-  --color-indigo-500: #cc5f31;
-  --color-indigo-600: #a8461f;
-  --color-indigo-700: #8a3817;
-  --color-indigo-800: #6f2d12;
-  --color-indigo-900: #54220e;
+  /* Главный акцент: спокойный зелёный (старые классы indigo-* подхватывают его сами) */
+  --color-indigo-50: #eefbec;
+  --color-indigo-100: #d9ffd4;
+  --color-indigo-200: #b9ecc0;
+  --color-indigo-300: #93d4b1;
+  --color-indigo-400: #5fb88a;
+  --color-indigo-500: #3d9a6c;
+  --color-indigo-600: #2f7d57;
+  --color-indigo-700: #276648;
+  --color-indigo-800: #1f5139;
+  --color-indigo-900: #183f2c;
 
 
   /* Доходы и расходы: тёмные оттенки, чтобы текст читался */
@@ -42,7 +41,7 @@
 
 
 @layer base {
-  /* Компьютер: обычный размер 16px */
+  /* Размер текста: одинаковый на компьютере и на телефоне */
   html {
     font-size: 100%;
   }
@@ -51,20 +50,6 @@
   }
   html[data-fontsize='xlarge'] {
     font-size: 125%;
-  }
-
-
-  /* Телефон: крупнее, чтобы удобнее читать и нажимать */
-  @media (max-width: 1023px) {
-    html {
-      font-size: 112.5%;
-    }
-    html[data-fontsize='large'] {
-      font-size: 125%;
-    }
-    html[data-fontsize='xlarge'] {
-      font-size: 140%;
-    }
   }
 
 
@@ -82,30 +67,60 @@
 }
 
 
+/* ================= Цвета разделов ================= */
+[data-section='home'] { --tint: #d9ffd4; }
+[data-section='tasks'] { --tint: #d6ebff; }
+[data-section='calendar'] { --tint: #e6ddff; }
+[data-section='money'] { --tint: #fff0c2; }
+[data-section='debts'] { --tint: #ffdde1; }
+[data-section='calculator'] { --tint: #ffe3cc; }
+[data-section='cushion'] { --tint: #cdf5ef; }
+[data-section='goals'] { --tint: #fbdcf3; }
+[data-section='space'] { --tint: #dcefc9; }
+
+
+/* Цвет раздела красит фон страницы, внутренние плашки и рамки */
+[data-section] {
+  --color-slate-50: color-mix(in srgb, var(--tint) 38%, white);
+  --color-slate-100: color-mix(in srgb, var(--tint) 70%, white);
+  --color-slate-200: color-mix(in srgb, var(--tint) 85%, #7f8f86);
+}
+
+
+/* Заголовок страницы в цветной «пилюле» */
+main h1 {
+  display: inline-block;
+  padding: 0.3rem 0.9rem;
+  border-radius: 1rem;
+  background-color: var(--tint);
+  color: var(--color-slate-900);
+}
+
+
 /* ================= Тёмная тема ================= */
 html[data-theme='dark'] {
   color-scheme: dark;
-  --surface: #251d17;
+  --surface: #1b221d;
 
 
   /* Нейтральные: шкала перевёрнута (50 — фон, 900 — основной текст) */
-  --color-slate-50: #1a1410;
-  --color-slate-100: #231b15;
-  --color-slate-200: #342a21;
-  --color-slate-300: #51443a;
-  --color-slate-400: #9a8b7c;
-  --color-slate-500: #b3a493;
-  --color-slate-600: #c4b6a5;
-  --color-slate-700: #d6cabb;
-  --color-slate-800: #e8dfd2;
-  --color-slate-900: #f4ede2;
+  --color-slate-50: #111613;
+  --color-slate-100: #161c18;
+  --color-slate-200: #232c26;
+  --color-slate-300: #3d4a42;
+  --color-slate-400: #8a9a8f;
+  --color-slate-500: #a3b2a8;
+  --color-slate-600: #b7c4bb;
+  --color-slate-700: #cdd8d0;
+  --color-slate-800: #e3ebe5;
+  --color-slate-900: #f1f6f2;
 
 
-  /* Терракота: светлые оттенки становятся тёмными (фон выбранных карточек, рамки) */
-  --color-indigo-50: #3a2418;
-  --color-indigo-100: #47291a;
-  --color-indigo-200: #6a3a22;
-  --color-indigo-300: #8f4e2c;
+  /* Зелёный акцент: светлые оттенки становятся тёмными */
+  --color-indigo-50: #1b3326;
+  --color-indigo-100: #22402f;
+  --color-indigo-200: #2f5a43;
+  --color-indigo-300: #3f7a5b;
 
 
   /* Красный, жёлтый, зелёный: тёмные фоны плашек */
@@ -118,6 +133,18 @@ html[data-theme='dark'] {
   --color-emerald-50: #12291f;
   --color-emerald-100: #17352a;
   --color-emerald-200: #1f4a39;
+}
+
+
+/* В тёмной теме цвет раздела едва заметен */
+html[data-theme='dark'] [data-section] {
+  --surface: color-mix(in srgb, var(--tint) 6%, #1b221d);
+  --color-slate-50: color-mix(in srgb, var(--tint) 7%, #111613);
+  --color-slate-100: color-mix(in srgb, var(--tint) 11%, #161c18);
+  --color-slate-200: color-mix(in srgb, var(--tint) 18%, #1f2722);
+}
+html[data-theme='dark'] main h1 {
+  background-color: color-mix(in srgb, var(--tint) 22%, #111613);
 }
 
 
@@ -137,7 +164,7 @@ html[data-theme='dark'] .text-indigo-600,
 html[data-theme='dark'] .text-indigo-700,
 html[data-theme='dark'] .text-indigo-800,
 html[data-theme='dark'] .text-indigo-900 {
-  color: #f2a583;
+  color: #8fd9ae;
 }
 html[data-theme='dark'] .text-red-600,
 html[data-theme='dark'] .text-red-700,
