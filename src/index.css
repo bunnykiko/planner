@@ -1,62 +1,159 @@
-@import "tailwindcss";
-
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap');
+@import 'tailwindcss';
 
 @theme {
+  --font-sans: 'Nunito', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+
   --color-white: #ffffff;
 
+  --color-slate-50: #f7f8f7;
+  --color-slate-100: #eef1ef;
+  --color-slate-200: #dfe4e1;
+  --color-slate-300: #c9d0cc;
+  --color-slate-400: #9aa39e;
+  --color-slate-500: #727c76;
+  --color-slate-600: #566059;
+  --color-slate-700: #414a44;
+  --color-slate-800: #2c332f;
+  --color-slate-900: #1c211e;
 
-  /* Нейтральные цвета: спокойные, с лёгкой зеленцой */
-  --color-slate-50: #f4f8f4;
-  --color-slate-100: #ebf1ec;
-  --color-slate-200: #dce5de;
-  --color-slate-300: #b4c0b7;
-  --color-slate-400: #6f7b73;
-  --color-slate-500: #5f6b63;
-  --color-slate-600: #4e5a52;
-  --color-slate-700: #3c4740;
-  --color-slate-800: #29332d;
-  --color-slate-900: #1f2822;
-
-
-  /* Главный акцент: спокойный зелёный (старые классы indigo-* подхватывают его сами) */
-  --color-indigo-50: #eefbec;
+  --color-indigo-50: #eefaf0;
   --color-indigo-100: #d9ffd4;
-  --color-indigo-200: #b9ecc0;
-  --color-indigo-300: #93d4b1;
-  --color-indigo-400: #5fb88a;
-  --color-indigo-500: #3d9a6c;
+  --color-indigo-200: #b9efc0;
+  --color-indigo-300: #8fdba0;
+  --color-indigo-400: #5cc07d;
+  --color-indigo-500: #3fa56a;
   --color-indigo-600: #2f7d57;
-  --color-indigo-700: #276648;
-  --color-indigo-800: #1f5139;
-  --color-indigo-900: #183f2c;
-
-
-  /* Доходы и расходы: тёмные оттенки, чтобы текст читался */
-  --color-emerald-500: #059669;
-  --color-emerald-600: #047857;
-  --color-green-600: #15803d;
-  --color-red-600: #b91c1c;
-  --color-rose-600: #be123c;
+  --color-indigo-700: #25664a;
+  --color-indigo-800: #1d503b;
+  --color-indigo-900: #163d2d;
 }
 
+/* ================= Общие цвета и тема ================= */
+
+:root {
+  --base: #ffffff;
+  --surface: #ffffff;
+  --ink: #2b2733;
+  --muted: #7b7685;
+  --line: #ece8f0;
+  --shadow: 0 1px 2px rgba(50, 40, 70, 0.04), 0 6px 18px rgba(50, 40, 70, 0.06);
+  --tile-mix: 100%;
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  --base: #14171a;
+  --surface: #1e2226;
+  --ink: #eceaf1;
+  --muted: #a29fac;
+  --line: #2e333a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
+  --tile-mix: 24%;
+  color-scheme: dark;
+
+  --color-slate-50: #1a1e1c;
+  --color-slate-100: #242a27;
+  --color-slate-200: #323a36;
+  --color-slate-300: #44504a;
+  --color-slate-400: #7d8a83;
+  --color-slate-500: #98a49d;
+  --color-slate-600: #b3beb7;
+  --color-slate-700: #cdd6d0;
+  --color-slate-800: #e1e7e2;
+  --color-slate-900: #f1f4f1;
+
+  --color-indigo-50: #1d2a22;
+  --color-indigo-100: #24382b;
+  --color-indigo-200: #2f4a3a;
+  --color-indigo-600: #3b9468;
+  --color-indigo-700: #8ad9ac;
+  --color-indigo-800: #a6e5c0;
+
+  --color-amber-50: #3a3220;
+  --color-amber-300: #7a6320;
+  --color-rose-50: #3b2428;
+  --color-red-50: #3b2428;
+  --color-green-50: #1f3326;
+  --color-violet-50: #2c2640;
+  --color-blue-50: #1f2d3d;
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-rose-700: #fda4af;
+  --color-green-600: #4ade80;
+  --color-green-700: #86efac;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-violet-600: #a78bfa;
+  --color-violet-700: #c4b5fd;
+}
+
+html[data-theme='dark'] .bg-white,
+html[data-theme='dark'] [class*='bg-white/'] {
+  background-color: var(--surface);
+}
+
+/* ================= Цвета разделов ================= */
+
+[data-section] {
+  --accent: #3a9d5d;
+  --page: color-mix(in srgb, var(--accent) 9%, var(--base));
+  --tint: var(--page);
+  --soft: color-mix(in srgb, var(--accent) 20%, var(--surface));
+  --soft-2: color-mix(in srgb, var(--accent) 11%, var(--surface));
+  --accent-ink: color-mix(in srgb, var(--accent) 72%, black);
+}
+
+html[data-theme='dark'] [data-section] {
+  --accent-ink: color-mix(in srgb, var(--accent) 55%, white);
+}
+
+[data-section='home'] {
+  --accent: #3a9d5d;
+}
+[data-section='tasks'] {
+  --accent: #3f86d6;
+}
+[data-section='calendar'] {
+  --accent: #7b5fd0;
+}
+[data-section='money'] {
+  --accent: #c48410;
+}
+[data-section='debts'] {
+  --accent: #d9546f;
+}
+[data-section='calculator'] {
+  --accent: #e0762b;
+}
+[data-section='cushion'] {
+  --accent: #1f9d8e;
+}
+[data-section='goals'] {
+  --accent: #c9489f;
+}
+[data-section='space'] {
+  --accent: #5f9a2e;
+}
+
+/* ================= База ================= */
 
 @layer base {
-  /* Компьютер: обычный размер 16px */
   html {
-    font-size: 100%;
+    font-size: 87.5%; /* 14px на телефоне */
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
   html[data-fontsize='large'] {
-    font-size: 112.5%;
+    font-size: 100%;
   }
   html[data-fontsize='xlarge'] {
-    font-size: 125%;
+    font-size: 112.5%;
   }
-
-
-  /* Телефон: компактнее (обычный размер 14px) */
-  @media (max-width: 1023px) {
+  @media (min-width: 1024px) {
     html {
-      font-size: 87.5%;
+      font-size: 93.75%; /* 15px на компьютере */
     }
     html[data-fontsize='large'] {
       font-size: 100%;
@@ -66,149 +163,231 @@
     }
   }
 
-
   body {
-    background-color: var(--color-slate-50);
-    color: var(--color-slate-900);
-    -webkit-font-smoothing: antialiased;
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--ink);
+    background: var(--base);
+    line-height: 1.45;
   }
 
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+  }
 
-  :focus-visible {
-    outline: 3px solid var(--color-indigo-500);
-    outline-offset: 2px;
+  /* iPhone увеличивает страницу при фокусе, если шрифт поля меньше 16px */
+  @media (max-width: 1023px) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1rem);
+    }
   }
 }
 
+/* ================= Компоненты нового стиля ================= */
 
-/* iPhone приближает страницу, если в поле шрифт меньше 16px, поэтому поля не уменьшаем */
-@media (max-width: 1023px) {
-  input,
-  select,
-  textarea {
-    font-size: max(16px, 1rem);
+@layer components {
+  /* фон страницы: нежный цвет раздела + точечный узор */
+  .app-bg {
+    background-color: var(--page);
+    background-image: radial-gradient(
+      circle,
+      color-mix(in srgb, var(--accent) 18%, transparent) 1.2px,
+      transparent 1.7px
+    );
+    background-size: 20px 20px;
   }
-}
 
+  .sb-muted {
+    color: var(--muted);
+  }
+  .sb-ink-accent {
+    color: var(--accent-ink);
+  }
+  .sb-link {
+    color: var(--accent-ink);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 
-/* ================= Цвета разделов ================= */
-[data-section='home'] { --tint: #d9ffd4; }
-[data-section='tasks'] { --tint: #d6ebff; }
-[data-section='calendar'] { --tint: #e6ddff; }
-[data-section='money'] { --tint: #fff0c2; }
-[data-section='debts'] { --tint: #ffdde1; }
-[data-section='calculator'] { --tint: #ffe3cc; }
-[data-section='cushion'] { --tint: #cdf5ef; }
-[data-section='goals'] { --tint: #fbdcf3; }
-[data-section='space'] { --tint: #dcefc9; }
+  /* карточка */
+  .sb-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 1.5rem;
+    padding: 1rem;
+    box-shadow: var(--shadow);
+  }
+  @media (min-width: 640px) {
+    .sb-card {
+      padding: 1.25rem;
+    }
+  }
 
+  /* плитка-сводка сверху */
+  .sb-tile {
+    display: block;
+    min-width: 0;
+    border-radius: 1.25rem;
+    padding: 0.8rem 0.9rem;
+    background: color-mix(in srgb, var(--c) var(--tile-mix), var(--surface));
+    color: var(--ink);
+  }
+  .sb-tile-ic {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.8rem;
+    background: color-mix(in srgb, var(--surface) 65%, transparent);
+  }
 
-/* Цвет раздела красит фон страницы, внутренние плашки и рамки */
-[data-section] {
-  --color-slate-50: color-mix(in srgb, var(--tint) 38%, white);
-  --color-slate-100: color-mix(in srgb, var(--tint) 70%, white);
-  --color-slate-200: color-mix(in srgb, var(--tint) 85%, #7f8f86);
-}
+  /* значок на цветной плашке */
+  .sb-chip {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 0.9rem;
+    background: var(--soft);
+    color: var(--accent-ink);
+  }
+  .sb-chip-sm {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.75rem;
+  }
 
+  /* строка на пастельной плашке */
+  .sb-row {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    background: var(--soft-2);
+    border-radius: 1rem;
+    padding: 0.6rem 0.75rem;
+  }
+  .sb-plate {
+    background: var(--soft-2);
+    border-radius: 1rem;
+    padding: 0.7rem 0.9rem;
+  }
 
-/* Заголовок страницы в цветной «пилюле» */
-main h1 {
-  display: inline-block;
-  padding: 0.3rem 0.9rem;
-  border-radius: 1rem;
-  background-color: var(--tint);
-  color: var(--color-slate-900);
-}
+  /* заметное сообщение (например «день выплаты») */
+  .sb-alert {
+    background: var(--soft);
+    border: 2px solid var(--accent);
+    border-radius: 1.1rem;
+    padding: 0.85rem;
+  }
 
+  /* пустое место: пунктирная клетка */
+  .sb-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 48px;
+    padding: 0.6rem;
+    border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
+    color: var(--accent-ink);
+    font-weight: 700;
+    text-align: center;
+  }
 
-/* ================= Тёмная тема ================= */
-html[data-theme='dark'] {
-  color-scheme: dark;
-  --surface: #1b221d;
+  /* кнопки-пилюли */
+  .sb-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    padding: 0.45rem 1.15rem;
+    border: 0;
+    border-radius: 9999px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition:
+      filter 0.15s,
+      background-color 0.15s;
+  }
+  .sb-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .sb-btn-primary {
+    background: var(--accent);
+    color: #ffffff;
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  .sb-btn-primary:hover {
+    filter: brightness(1.07);
+  }
+  .sb-btn-primary:active {
+    filter: brightness(0.95);
+  }
+  .sb-btn-soft {
+    background: var(--soft);
+    color: var(--accent-ink);
+  }
+  .sb-btn-soft:hover {
+    background: color-mix(in srgb, var(--accent) 28%, var(--surface));
+  }
+  .sb-btn-sm {
+    min-height: 36px;
+    padding: 0.25rem 0.9rem;
+    font-size: 0.85rem;
+  }
+  @media (min-width: 1024px) {
+    .sb-btn {
+      min-height: 40px;
+    }
+    .sb-btn-sm {
+      min-height: 34px;
+    }
+  }
 
-
-  /* Нейтральные: шкала перевёрнута (50 — фон, 900 — основной текст) */
-  --color-slate-50: #111613;
-  --color-slate-100: #161c18;
-  --color-slate-200: #232c26;
-  --color-slate-300: #3d4a42;
-  --color-slate-400: #8a9a8f;
-  --color-slate-500: #a3b2a8;
-  --color-slate-600: #b7c4bb;
-  --color-slate-700: #cdd8d0;
-  --color-slate-800: #e3ebe5;
-  --color-slate-900: #f1f6f2;
-
-
-  /* Зелёный акцент: светлые оттенки становятся тёмными */
-  --color-indigo-50: #1b3326;
-  --color-indigo-100: #22402f;
-  --color-indigo-200: #2f5a43;
-  --color-indigo-300: #3f7a5b;
-
-
-  /* Красный, жёлтый, зелёный: тёмные фоны плашек */
-  --color-red-50: #3a1a18;
-  --color-red-100: #4a2220;
-  --color-red-200: #6b2f2b;
-  --color-amber-50: #33260f;
-  --color-amber-100: #42310f;
-  --color-amber-200: #5c4515;
-  --color-emerald-50: #12291f;
-  --color-emerald-100: #17352a;
-  --color-emerald-200: #1f4a39;
-}
-
-
-/* В тёмной теме цвет раздела едва заметен */
-html[data-theme='dark'] [data-section] {
-  --surface: color-mix(in srgb, var(--tint) 6%, #1b221d);
-  --color-slate-50: color-mix(in srgb, var(--tint) 7%, #111613);
-  --color-slate-100: color-mix(in srgb, var(--tint) 11%, #161c18);
-  --color-slate-200: color-mix(in srgb, var(--tint) 18%, #1f2722);
-}
-html[data-theme='dark'] main h1 {
-  background-color: color-mix(in srgb, var(--tint) 22%, #111613);
-}
-
-
-/* Карточки, поля, шапка: «белый» фон становится тёмной поверхностью.
-   Белый текст на кнопках не меняется. */
-html[data-theme='dark'] .bg-white {
-  background-color: var(--surface);
-}
-html[data-theme='dark'] [class^='bg-white/'],
-html[data-theme='dark'] [class*=' bg-white/'] {
-  background-color: color-mix(in srgb, var(--surface) 92%, transparent);
-}
-
-
-/* Цветной текст: на тёмном фоне нужны светлые оттенки */
-html[data-theme='dark'] .text-indigo-600,
-html[data-theme='dark'] .text-indigo-700,
-html[data-theme='dark'] .text-indigo-800,
-html[data-theme='dark'] .text-indigo-900 {
-  color: #8fd9ae;
-}
-html[data-theme='dark'] .text-red-600,
-html[data-theme='dark'] .text-red-700,
-html[data-theme='dark'] .text-red-800 {
-  color: #f5a39c;
-}
-html[data-theme='dark'] .text-rose-600,
-html[data-theme='dark'] .text-rose-700 {
-  color: #f5a3b3;
-}
-html[data-theme='dark'] .text-amber-700,
-html[data-theme='dark'] .text-amber-800,
-html[data-theme='dark'] .text-amber-900 {
-  color: #f3cf87;
-}
-html[data-theme='dark'] .text-emerald-500,
-html[data-theme='dark'] .text-emerald-600,
-html[data-theme='dark'] .text-emerald-700,
-html[data-theme='dark'] .text-emerald-800,
-html[data-theme='dark'] .text-green-600,
-html[data-theme='dark'] .text-green-700 {
-  color: #6fd3a5;
+  /* поля ввода */
+  .sb-input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.55rem 0.9rem;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 16%, var(--surface));
+    border-radius: 1rem;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 1rem;
+    outline: none;
+  }
+  .sb-input::placeholder {
+    color: var(--muted);
+    opacity: 0.8;
+  }
+  .sb-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  @media (max-width: 1023px) {
+    .sb-input {
+      font-size: max(16px, 1rem);
+    }
+  }
+  @media (min-width: 1024px) {
+    .sb-input {
+      min-height: 40px;
+    }
+  }
 }
