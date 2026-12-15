@@ -5,23 +5,8 @@ import { supabase } from '../../lib/supabase'
 import { useSpace } from '../spaces/useSpace'
 import { card, inputClass } from '../../components/ui'
 import { formatMoney } from '../../lib/format'
+import { calcBalance, type Debt, type DebtPayment } from '../debts/debtMath'
 
-type DebtRow = {
-  id: string
-  name: string
-  total_amount: number | string
-  interest_rate: number | string | null
-  monthly_payment: number | string | null
-  balance_date: string | null
-  balance_at: string | null
-  created_at: string
-}
-type PayRow = {
-  debt_id: string | null
-  amount: number | string
-  date: string
-  created_at: string
-}
 type CalcDebt = {
   id: string
   name: string
@@ -77,32 +62,6 @@ function compact(v: number): string {
   if (v >= 1_000_000) return (v / 1_000_000).toFixed(1).replace('.', ',') + 'м'
   if (v >= 1000) return Math.round(v / 1000) + 'к'
   return String(Math.round(v))
-}
-
-// Остаток долга: сумма на дату последней сверки минус часть платежей, пошедшая на долг
-function currentBalance(d: DebtRow, pays: PayRow[]): number {
-  let bal = Number(d.total_amount)
-  const rate = Number(d.interest_rate ?? 0)
-  const startDate = d.balance_date ?? d.created_at.slice(0, 10)
-  const startAt = d.balance_at ? Date.parse(d.balance_at) : 0
-  const mine = pays
-    .filter(
-      (p) =>
-        p.debt_id === d.id &&
-        p.date >= startDate &&
-        (!startAt || Date.parse(p.created_at) >= startAt),
-    )
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-  let prev = Date.parse(startDate)
-  for (const p of mine) {
-    const t = Date.parse(p.date)
-    const days = Math.max(0, (t - prev) / 86400000)
-    const interest = (bal * rate * days) / 100 / 365
-    const principal = Math.max(0, Number(p.amount) - interest)
-    bal -= principal
-    prev = t
-  }
-  return Math.max(0, bal)
 }
 
 // Прогноз по месяцам
@@ -216,26 +175,44 @@ export default function DebtCalculatorPage() {
     queryFn: async () => {
       const d = await supabase
         .from('debts')
-        .select(
-          'id,name,total_amount,interest_rate,monthly_payment,balance_date,balance_at,created_at',
-        )
+        .select('*')
         .eq('space_id', spaceId!)
         .eq('is_closed', false)
         .order('created_at')
       if (d.error) throw new Error(d.error.message)
+
       const p = await supabase
         .from('transactions')
-        .select('debt_id,amount,date,created_at')
+        .select('id,debt_id,date,amount,wallet_id,created_at')
         .eq('space_id', spaceId!)
         .eq('type', 'expense')
         .not('debt_id', 'is', null)
       if (p.error) throw new Error(p.error.message)
-      const pays = (p.data ?? []) as PayRow[]
-      const list: CalcDebt[] = ((d.data ?? []) as DebtRow[])
+
+      const pays: DebtPayment[] = (p.data ?? []).map((r) => ({
+        id: r.id,
+        debt_id: r.debt_id as string,
+        date: r.date,
+        amount: Number(r.amount),
+        wallet_id: r.wallet_id,
+        created_at: r.created_at,
+      }))
+
+      const rows: Debt[] = (d.data ?? []).map(
+        (r) =>
+          ({
+            ...r,
+            total_amount: Number(r.total_amount),
+            interest_rate: r.interest_rate == null ? null : Number(r.interest_rate),
+            monthly_payment: r.monthly_payment == null ? null : Number(r.monthly_payment),
+          }) as Debt,
+      )
+
+      const list: CalcDebt[] = rows
         .map((row) => ({
           id: row.id,
           name: row.name,
-          balance: currentBalance(row, pays),
+          balance: calcBalance(row, pays).balance,
           rate: Number(row.interest_rate ?? 0),
           minPay: Number(row.monthly_payment ?? 0),
         }))
@@ -469,7 +446,11 @@ export default function DebtCalculatorPage() {
               {cards.map((c) => {
                 const r = results[c.id]
                 const on = chosen === c.id
-                const extraCost = c.id === 'custom' ? r.totalInterest - Math.min(a.months === null ? Infinity : a.totalInterest, s.months === null ? Infinity : s.totalInterest) : 0
+                const cheapest = Math.min(
+                  a.months === null ? Infinity : a.totalInterest,
+                  s.months === null ? Infinity : s.totalInterest,
+                )
+                const extraCost = c.id === 'custom' ? r.totalInterest - cheapest : 0
                 return (
                   <button
                     key={c.id}
