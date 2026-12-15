@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import { getFontSize, saveFontSize, type FontSize } from '../lib/fontSize'
 import { getThemeMode, saveThemeMode, type ThemeMode } from '../lib/theme'
+import Icon, { type IconName } from './Icon'
 
 const sizeOptions: { value: FontSize; textClass: string; title: string }[] = [
-  { value: 'normal', textClass: 'text-base', title: 'Обычный размер текста' },
-  { value: 'large', textClass: 'text-xl', title: 'Крупный текст' },
-  { value: 'xlarge', textClass: 'text-3xl', title: 'Очень крупный текст' },
+  { value: 'normal', textClass: 'text-sm', title: 'Обычный размер текста' },
+  { value: 'large', textClass: 'text-lg', title: 'Крупный текст' },
+  { value: 'xlarge', textClass: 'text-2xl', title: 'Очень крупный текст' },
 ]
 
-const themeOptions: { value: ThemeMode; icon: string; label: string; title: string }[] = [
-  { value: 'light', icon: '☀️', label: 'Светлая', title: 'Светлая тема' },
-  { value: 'dark', icon: '🌙', label: 'Тёмная', title: 'Тёмная тема' },
-  { value: 'auto', icon: '📱', label: 'Авто', title: 'Как настроено в телефоне' },
+const themeOptions: { value: ThemeMode; icon: IconName; label: string; title: string }[] = [
+  { value: 'light', icon: 'sun', label: 'Светлая', title: 'Светлая тема' },
+  { value: 'dark', icon: 'moon', label: 'Тёмная', title: 'Тёмная тема' },
+  { value: 'auto', icon: 'phone', label: 'Авто', title: 'Как настроено в телефоне' },
 ]
+
+const on = 'bg-[var(--accent)] text-white shadow-sm'
+const off = 'bg-[var(--soft-2)] text-[color:var(--accent-ink)] hover:bg-[var(--soft)]'
 
 export default function FontSizeSwitcher() {
   const [size, setSize] = useState<FontSize>(getFontSize)
@@ -29,8 +33,8 @@ export default function FontSizeSwitcher() {
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex gap-2" role="group" aria-label="Размер текста">
+    <div className="space-y-2">
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Размер текста">
         {sizeOptions.map((o) => (
           <button
             key={o.value}
@@ -39,10 +43,8 @@ export default function FontSizeSwitcher() {
             aria-label={o.title}
             aria-pressed={size === o.value}
             onClick={() => chooseSize(o.value)}
-            className={`min-h-12 min-w-12 rounded-xl border-2 px-3 font-bold ${o.textClass} ${
-              size === o.value
-                ? 'border-indigo-600 bg-indigo-600 text-white'
-                : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+            className={`flex min-h-11 items-center justify-center rounded-full font-bold ${o.textClass} ${
+              size === o.value ? on : off
             }`}
           >
             А
@@ -59,13 +61,11 @@ export default function FontSizeSwitcher() {
             aria-label={o.title}
             aria-pressed={theme === o.value}
             onClick={() => chooseTheme(o.value)}
-            className={`flex min-h-12 flex-col items-center justify-center rounded-xl border-2 px-1 py-1.5 text-sm font-semibold ${
-              theme === o.value
-                ? 'border-indigo-600 bg-indigo-600 text-white'
-                : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+            className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-[0.75rem] font-bold leading-none ${
+              theme === o.value ? on : off
             }`}
           >
-            <span aria-hidden="true">{o.icon}</span>
+            <Icon name={o.icon} className="h-4 w-4" />
             <span>{o.label}</span>
           </button>
         ))}
