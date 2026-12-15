@@ -41,7 +41,7 @@
 
 
 @layer base {
-  /* Размер текста: одинаковый на компьютере и на телефоне */
+  /* Компьютер: обычный размер 16px */
   html {
     font-size: 100%;
   }
@@ -50,6 +50,20 @@
   }
   html[data-fontsize='xlarge'] {
     font-size: 125%;
+  }
+
+
+  /* Телефон: компактнее (обычный размер 14px) */
+  @media (max-width: 1023px) {
+    html {
+      font-size: 87.5%;
+    }
+    html[data-fontsize='large'] {
+      font-size: 100%;
+    }
+    html[data-fontsize='xlarge'] {
+      font-size: 112.5%;
+    }
   }
 
 
@@ -63,6 +77,16 @@
   :focus-visible {
     outline: 3px solid var(--color-indigo-500);
     outline-offset: 2px;
+  }
+}
+
+
+/* iPhone приближает страницу, если в поле шрифт меньше 16px, поэтому поля не уменьшаем */
+@media (max-width: 1023px) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1rem);
   }
 }
 
