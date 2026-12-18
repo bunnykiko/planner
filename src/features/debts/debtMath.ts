@@ -16,6 +16,10 @@ export type Debt = {
   balance_date: string
   balance_at: string
   created_at: string
+  // Кредитные каникулы: платежей нет до этой даты (сама дата — первый платёж)
+  holiday_until?: string | null
+  // Начисляются ли проценты во время каникул
+  holiday_interest?: boolean
 }
 
 export type DebtPayment = {
@@ -73,6 +77,31 @@ export function isPaidInMonth(
   return payments.some((p) => p.debt_id === debtId && p.date.startsWith(prefix))
 }
 
+// Идут ли сейчас кредитные каникулы (платежи ещё не нужны)
+export function isOnHoliday(debt: Debt, todayKey: string): boolean {
+  return !!debt.holiday_until && todayKey < debt.holiday_until
+}
+
+// Сколько дней между датами начисляются проценты
+// (если проценты на каникулах не начисляются, дни каникул не считаются)
+export function accrualDays(debt: Debt, from: string, to: string): number {
+  let days = Math.max(daysBetween(from, to), 0)
+  const until = debt.holiday_until
+  if (until && debt.holiday_interest === false && from < until) {
+    const end = to < until ? to : until
+    days -= Math.max(daysBetween(from, end), 0)
+  }
+  return Math.max(days, 0)
+}
+
+// Сколько процентов ещё накопится от сегодняшнего дня до конца каникул
+export function holidayAccruedInterest(debt: Debt, balance: number, todayKey: string): number {
+  if (!isOnHoliday(debt, todayKey) || debt.holiday_interest === false) return 0
+  const rate = debt.interest_rate ?? 0
+  const days = Math.max(daysBetween(todayKey, debt.holiday_until as string), 0)
+  return round2((balance * rate * days) / 100 / 365)
+}
+
 // Остаток долга: от последней сверки минус долговая часть платежей
 export function calcBalance(
   debt: Debt,
@@ -92,7 +121,7 @@ export function calcBalance(
   let balance = debt.total_amount
   let last = debt.balance_date
   for (const p of list) {
-    const days = Math.max(daysBetween(last, p.date), 0)
+    const days = accrualDays(debt, last, p.date)
     const interest = (balance * rate * days) / 100 / 365
     const principal = Math.max(p.amount - interest, 0)
     balance = Math.max(balance - principal, 0)
@@ -114,6 +143,7 @@ export function debtDues(
     if (d.is_closed || d.payment_day == null) continue
     const date = dueDateIn(d.payment_day, year, month)
     if (date < d.balance_date) continue
+    if (d.holiday_until && date < d.holiday_until) continue // кредитные каникулы
     if (d.end_date && date > d.end_date) continue
     const paid = isPaidInMonth(d.id, year, month, payments)
     out.push({
@@ -127,9 +157,12 @@ export function debtDues(
   return out
 }
 
-// Ближайший неоплаченный платёж (в этом или двух следующих месяцах)
+// Ближайший неоплаченный платёж (в этом или двух следующих месяцах;
+// при каникулах отсчёт идёт от их окончания)
 export function nextDue(debt: Debt, payments: DebtPayment[], todayKey: string): DebtDue | null {
-  const now = new Date(todayKey + 'T00:00:00')
+  const startKey =
+    debt.holiday_until && debt.holiday_until > todayKey ? debt.holiday_until : todayKey
+  const now = new Date(startKey + 'T00:00:00')
   for (let i = 0; i < 3; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() + i, 1)
     const due = debtDues([debt], payments, d.getFullYear(), d.getMonth(), todayKey)[0]
