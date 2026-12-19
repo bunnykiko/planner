@@ -1,22 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useSpace } from '../spaces/useSpace'
-import { useAuth } from '../auth/useAuth'
-import { usePaySchedules } from '../pay/hooks'
-import { addDays, type PaySchedule } from '../pay/payDates'
-import { btnPrimary, btnSmall, card, inputClass } from '../../components/ui'
-import Icon from '../../components/Icon'
-import { CardHead, PageTitle, Tile } from '../../components/blocks'
-import { formatDate, formatMoney, today } from '../../lib/format'
-import {
-  calcBalance,
-  dueDateIn,
-  isOnHoliday,
-  type Debt,
-  type DebtPayment,
-} from '../debts/debtMath'
+import { card, inputClass } from '../../components/ui'
+import { formatMoney } from '../../lib/format'
+import { calcBalance, type Debt, type DebtPayment } from '../debts/debtMath'
 
 type CalcDebt = {
   id: string
@@ -24,9 +13,6 @@ type CalcDebt = {
   balance: number
   rate: number
   minPay: number
-  holidayMonths: number // сколько месяцев подряд платить не нужно (каникулы)
-  holidayInterest: boolean
-  holidayUntil: string | null
 }
 type Strategy = 'avalanche' | 'snowball' | 'custom'
 type SimResult = {
@@ -36,31 +22,6 @@ type SimResult = {
   firstMonth: Record<string, number>
   priorityId: string | null
   series: number[]
-}
-
-type Living = {
-  groceries: number
-  housing: number
-  transport: number
-  connection: number
-  other: number
-}
-type LivingInputs = Record<keyof Living, string>
-
-const LIVING_FIELDS: { key: keyof Living; label: string; placeholder: string }[] = [
-  { key: 'groceries', label: 'Продукты', placeholder: 'Например: 20000' },
-  { key: 'housing', label: 'Жильё и коммуналка', placeholder: 'Например: 8000' },
-  { key: 'transport', label: 'Транспорт', placeholder: 'Например: 3000' },
-  { key: 'connection', label: 'Связь и интернет', placeholder: 'Например: 1000' },
-  { key: 'other', label: 'Прочее обязательное', placeholder: 'Лекарства, одежда, дети…' },
-]
-
-const EMPTY_LIVING: LivingInputs = {
-  groceries: '',
-  housing: '',
-  transport: '',
-  connection: '',
-  other: '',
 }
 
 const MONTHS = [
@@ -103,36 +64,6 @@ function compact(v: number): string {
   return String(Math.round(v))
 }
 
-// Сколько месяцев подряд (считая с этого) платить не нужно из-за каникул
-function holidayMonthsOf(d: Debt, todayKey: string): number {
-  if (!isOnHoliday(d, todayKey) || !d.holiday_until) return 0
-  const now = new Date(todayKey + 'T00:00:00')
-  const day = d.payment_day ?? 1
-  let k = 0
-  while (k < 120) {
-    const dt = new Date(now.getFullYear(), now.getMonth() + k, 1)
-    if (dueDateIn(day, dt.getFullYear(), dt.getMonth()) >= d.holiday_until) break
-    k++
-  }
-  return k
-}
-
-// Доход в месяц по графику зарплаты (примерно)
-function monthlyFromSchedule(s: PaySchedule): number {
-  const a = Number(s.amount ?? 0)
-  const b = Number(s.amount_2 ?? 0)
-  switch (s.kind) {
-    case 'weekly':
-      return (a * 52) / 12
-    case 'monthly':
-      return a
-    case 'twice_monthly':
-      return a + b
-    default:
-      return 0
-  }
-}
-
 // Прогноз по месяцам
 function simulate(debts: CalcDebt[], order: string[], extra: number): SimResult {
   const result: SimResult = {
@@ -148,40 +79,30 @@ function simulate(debts: CalcDebt[], order: string[], extra: number): SimResult 
     .filter((d): d is CalcDebt => !!d)
   const bal: Record<string, number> = {}
   for (const d of ordered) bal[d.id] = d.balance
+  const budgetTotal = ordered.reduce((s, d) => s + d.minPay, 0) + extra
   const sum = () => ordered.reduce((s, d) => s + bal[d.id], 0)
   result.series.push(sum())
-  const totalMin = ordered.reduce((s, d) => s + d.minPay, 0)
-  if (totalMin + extra <= 0 || ordered.length === 0) return result
+  if (budgetTotal <= 0 || ordered.length === 0) return result
 
   for (let m = 1; m <= MAX_MONTHS; m++) {
-    // проценты (на каникулах они могут не начисляться)
     for (const d of ordered) {
       if (bal[d.id] > 0.005) {
-        const frozen = m <= d.holidayMonths && !d.holidayInterest
-        if (!frozen) {
-          const interest = (bal[d.id] * d.rate) / 1200
-          bal[d.id] += interest
-          result.totalInterest += interest
-        }
+        const interest = (bal[d.id] * d.rate) / 1200
+        bal[d.id] += interest
+        result.totalInterest += interest
       }
     }
-
-    // обязательные платежи (на каникулах их нет); освободившиеся деньги остаются в общей сумме
-    let budget =
-      ordered.reduce((s, d) => s + (m > d.holidayMonths ? d.minPay : 0), 0) + extra
+    let budget = budgetTotal
     for (const d of ordered) {
-      if (m === 1) result.firstMonth[d.id] = 0
-      if (bal[d.id] > 0.005 && m > d.holidayMonths) {
+      if (bal[d.id] > 0.005) {
         const pay = Math.min(bal[d.id], d.minPay)
         bal[d.id] -= pay
         budget -= pay
         if (m === 1) result.firstMonth[d.id] = pay
       }
     }
-
-    // остальное — по порядку, но не на долги, которые сейчас на каникулах
     for (const d of ordered) {
-      if (bal[d.id] > 0.005 && budget > 0.005 && m > d.holidayMonths) {
+      if (bal[d.id] > 0.005 && budget > 0.005) {
         const pay = Math.min(bal[d.id], budget)
         bal[d.id] -= pay
         budget -= pay
@@ -191,7 +112,6 @@ function simulate(debts: CalcDebt[], order: string[], extra: number): SimResult 
         }
       }
     }
-
     for (const d of ordered) {
       if (bal[d.id] <= 0.005 && result.closedAt[d.id] == null) {
         result.closedAt[d.id] = m
@@ -207,30 +127,15 @@ function simulate(debts: CalcDebt[], order: string[], extra: number): SimResult 
   return result
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-sm font-semibold">{label}</span>
-      {children}
-    </label>
-  )
-}
-
 export default function DebtCalculatorPage() {
   const { space } = useSpace()
-  const { user } = useAuth()
-  const qc = useQueryClient()
   const spaceId = space?.id
-  const isPersonal = space?.type === 'personal'
 
   const [extraInput, setExtraInput] = useState('')
-  const [incomeInput, setIncomeInput] = useState('')
   const [orderIds, setOrderIds] = useState<string[]>([])
   const [excluded, setExcluded] = useState<string[]>([])
   const [picked, setPicked] = useState<Strategy | null>(null)
   const [loadedKey, setLoadedKey] = useState('')
-  const [living, setLiving] = useState<LivingInputs>(EMPTY_LIVING)
-  const [livingMsg, setLivingMsg] = useState('')
 
   const key = `debt-calc:${spaceId ?? ''}`
 
@@ -242,12 +147,10 @@ export default function DebtCalculatorPage() {
       if (raw) {
         const s = JSON.parse(raw)
         setExtraInput(typeof s.extra === 'string' ? s.extra : '')
-        setIncomeInput(typeof s.income === 'string' ? s.income : '')
         setOrderIds(Array.isArray(s.order) ? s.order : [])
         setExcluded(Array.isArray(s.excluded) ? s.excluded : [])
       } else {
         setExtraInput('')
-        setIncomeInput('')
         setOrderIds([])
         setExcluded([])
       }
@@ -260,22 +163,16 @@ export default function DebtCalculatorPage() {
   useEffect(() => {
     if (!spaceId || loadedKey !== key) return
     try {
-      localStorage.setItem(
-        key,
-        JSON.stringify({ extra: extraInput, income: incomeInput, order: orderIds, excluded }),
-      )
+      localStorage.setItem(key, JSON.stringify({ extra: extraInput, order: orderIds, excluded }))
     } catch {
       // ничего страшного
     }
-  }, [key, spaceId, loadedKey, extraInput, incomeInput, orderIds, excluded])
-
-  /* ---------- Данные ---------- */
+  }, [key, spaceId, loadedKey, extraInput, orderIds, excluded])
 
   const dataQ = useQuery({
     queryKey: ['debt-calc', spaceId],
     enabled: !!spaceId,
     queryFn: async () => {
-      const todayKey = today()
       const d = await supabase
         .from('debts')
         .select('*')
@@ -318,163 +215,60 @@ export default function DebtCalculatorPage() {
           balance: calcBalance(row, pays).balance,
           rate: Number(row.interest_rate ?? 0),
           minPay: Number(row.monthly_payment ?? 0),
-          holidayMonths: holidayMonthsOf(row, todayKey),
-          holidayInterest: row.holiday_interest !== false,
-          holidayUntil: isOnHoliday(row, todayKey) ? (row.holiday_until ?? null) : null,
         }))
         .filter((x) => x.balance > 0.5)
       return list
     },
   })
 
-  const { data: schedules = [] } = usePaySchedules(spaceId ?? '', isPersonal && !!spaceId)
-
-  // расходы на жизнь (хранятся в базе)
-  const livingQ = useQuery({
-    queryKey: ['living-expenses', spaceId],
-    enabled: !!spaceId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('living_expenses')
-        .select('groceries, housing, transport, connection, other')
-        .eq('space_id', spaceId!)
-        .maybeSingle()
-      if (error) throw new Error(error.message)
-      if (!data) return null
-      return {
-        groceries: Number(data.groceries),
-        housing: Number(data.housing),
-        transport: Number(data.transport),
-        connection: Number(data.connection),
-        other: Number(data.other),
-      } as Living
-    },
-  })
-
-  useEffect(() => {
-    if (!livingQ.isSuccess) return
-    const v = livingQ.data
-    const f = (n: number | undefined) => (n ? String(n) : '')
-    setLiving({
-      groceries: f(v?.groceries),
-      housing: f(v?.housing),
-      transport: f(v?.transport),
-      connection: f(v?.connection),
-      other: f(v?.other),
-    })
-  }, [livingQ.isSuccess, livingQ.data, spaceId])
-
-  // сколько в среднем тратили за последние 3 месяца (без платежей по долгам)
-  const avgQ = useQuery({
-    queryKey: ['living-avg', spaceId],
-    enabled: !!spaceId,
-    staleTime: 5 * 60 * 1000,
-    queryFn: async () => {
-      const from = addDays(today(), -90)
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('amount')
-        .eq('space_id', spaceId!)
-        .eq('type', 'expense')
-        .is('debt_id', null)
-        .gte('date', from)
-      if (error) return null
-      const rows = data ?? []
-      if (rows.length === 0) return null
-      return rows.reduce((s, r) => s + Number(r.amount), 0) / 3
-    },
-  })
-
-  const saveLiving = useMutation({
-    mutationFn: async (v: Living) => {
-      if (!spaceId || !user) throw new Error('Не удалось определить пользователя')
-      const { error } = await supabase.from('living_expenses').upsert(
-        {
-          space_id: spaceId,
-          user_id: user.id,
-          ...v,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'space_id,user_id' },
-      )
-      if (error) throw error
-    },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['living-expenses'] })
-      setLivingMsg('Сохранено')
-    },
-    onError: (e) => setLivingMsg('Не получилось сохранить: ' + e.message),
-  })
-
-  function handleSaveLiving() {
-    setLivingMsg('')
-    saveLiving.mutate({
-      groceries: Math.max(0, parseNum(living.groceries)),
-      housing: Math.max(0, parseNum(living.housing)),
-      transport: Math.max(0, parseNum(living.transport)),
-      connection: Math.max(0, parseNum(living.connection)),
-      other: Math.max(0, parseNum(living.other)),
-    })
-  }
-
-  if (!space) return <p className="sb-muted text-sm">Загрузка…</p>
-  if (dataQ.isLoading) return <p className="sb-muted text-sm">Считаем…</p>
+  if (!space) return <p className="text-slate-600">Загрузка…</p>
+  if (dataQ.isLoading) return <p className="text-slate-600">Считаем…</p>
 
   const debts = dataQ.data ?? []
 
-  const title = (
-    <PageTitle
-      title="Калькулятор долгов"
-      hint="Сколько останется после жизни и платежей, сколько вносить и какой долг закрывать первым."
-    />
+  const header = (
+    <div>
+      <h1 className="text-2xl font-bold text-slate-800">🧮 Калькулятор долгов</h1>
+      <p className="mt-1 text-slate-600">
+        Подскажет, сколько вносить и какой долг закрывать первым.
+      </p>
+    </div>
   )
 
   if (dataQ.error) {
     return (
-      <div className="space-y-3">
-        {title}
-        <p role="alert" className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">
-          Не удалось загрузить долги: {(dataQ.error as Error).message}
-        </p>
+      <div className="mx-auto max-w-3xl space-y-5">
+        {header}
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700">
+          ⚠️ Не удалось загрузить долги: {(dataQ.error as Error).message}
+        </div>
       </div>
     )
   }
 
   if (debts.length === 0) {
     return (
-      <div className="space-y-3">
-        {title}
-        <div className={`${card} space-y-3`}>
-          <p className="text-sm">
+      <div className="mx-auto max-w-3xl space-y-5">
+        {header}
+        <div className={`${card} space-y-3 p-5`}>
+          <p className="text-slate-700">
             Открытых долгов нет, считать нечего. Добавьте кредиты и долги, и калькулятор их
             подхватит.
           </p>
-          <Link to="/debts" className="sb-link text-sm">
-            Перейти в «Долги и кредиты»
+          <Link to="/debts" className="font-semibold text-indigo-700 underline">
+            Перейти в «Долги и кредиты» →
           </Link>
         </div>
       </div>
     )
   }
 
-  /* ---------- Расчёт ---------- */
-
+  // ---------- расчёт ----------
   const inc = debts.filter((d) => !excluded.includes(d.id))
   const extra = Math.max(0, parseNum(extraInput))
-  // платежи, которые нужны прямо сейчас (кредиты на каникулах не считаются)
-  const minNow = inc.reduce((s, d) => s + (d.holidayMonths > 0 ? 0 : d.minPay), 0)
-  const budget = minNow + extra
+  const minTotal = inc.reduce((s, d) => s + d.minPay, 0)
+  const budget = minTotal + extra
   const balanceTotal = inc.reduce((s, d) => s + d.balance, 0)
-  const onHoliday = inc.filter((d) => d.holidayMonths > 0)
-
-  const scheduleIncome = Math.round(schedules.reduce((s, x) => s + monthlyFromSchedule(x), 0))
-  const incomeValue =
-    incomeInput.trim() !== '' ? Math.max(0, parseNum(incomeInput)) : scheduleIncome
-  const hasIncome = incomeValue > 0
-  const livingTotal = LIVING_FIELDS.reduce((s, f) => s + Math.max(0, parseNum(living[f.key])), 0)
-  const free = incomeValue - livingTotal - minNow
-  const suggest = Math.max(0, Math.floor(free / 100) * 100)
-  const livingAvg = avgQ.data ?? null
 
   const full = [
     ...orderIds.filter((id) => debts.some((d) => d.id === id)),
@@ -510,7 +304,6 @@ export default function DebtCalculatorPage() {
   const res = results[chosen]
   const chosenOrder = orders[chosen]
   const nameOf = (id: string) => inc.find((d) => d.id === id)?.name ?? ''
-  const holidayOf = (id: string) => inc.find((d) => d.id === id)?.holidayMonths ?? 0
 
   const diffInterest = Math.abs(a.totalInterest - s.totalInterest)
   const diffMonths = a.months !== null && s.months !== null ? Math.abs(a.months - s.months) : 0
@@ -547,77 +340,42 @@ export default function DebtCalculatorPage() {
   ]
 
   const addOptions = [1000, 3000, 5000]
-  const chipClass = (on: boolean) => `sb-btn sb-btn-sm ${on ? 'sb-btn-primary' : 'sb-btn-soft'}`
 
   return (
-    <div className="space-y-3">
-      {title}
+    <div className="mx-auto max-w-3xl space-y-5">
+      {header}
 
-      {/* ---------- Плитки ---------- */}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <Tile icon="bank" color="pink" value={formatMoney(Math.round(balanceTotal))} label="Осталось выплатить" />
-        <Tile icon="receipt" color="cream" value={formatMoney(Math.round(minNow))} label="Обязательные платежи" />
-        <Tile
-          icon="wallet"
-          color="mint"
-          value={hasIncome ? formatMoney(Math.round(incomeValue)) : '—'}
-          label="Доход в месяц"
-        />
-        <Tile
-          icon="target"
-          color="lavender"
-          value={hasIncome ? formatMoney(Math.round(free)) : '—'}
-          label={free < 0 && hasIncome ? 'Не хватает' : 'Свободно на долги'}
-        />
-      </div>
-
-      {/* ---------- Долги ---------- */}
-      <section className={`${card} space-y-3`}>
-        <CardHead
-          icon="bank"
-          title="Ваши долги сейчас"
-          hint="уберите галочку, чтобы посмотреть расчёт без долга"
-        />
+      {/* Долги */}
+      <div className={`${card} space-y-3 p-5`}>
+        <h2 className="text-lg font-semibold text-slate-800">Ваши долги сейчас</h2>
+        <p className="text-sm text-slate-600">Уберите галочку, чтобы посмотреть расчёт без долга.</p>
         <ul className="space-y-2">
           {debts.map((d) => {
             const on = !excluded.includes(d.id)
-            const weak =
-              d.holidayMonths === 0 && d.minPay > 0 && d.minPay <= (d.balance * d.rate) / 1200
+            const weak = d.minPay > 0 && d.minPay <= (d.balance * d.rate) / 1200
             return (
               <li key={d.id}>
                 <label
-                  className={`sb-row cursor-pointer items-start ${on ? '' : 'opacity-55'}`}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 px-4 py-3 ${
+                    on ? 'border-slate-200 bg-white' : 'border-slate-100 bg-slate-50 opacity-60'
+                  }`}
                 >
                   <input
                     type="checkbox"
                     checked={on}
                     onChange={() => toggle(d.id)}
-                    className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
+                    className="mt-1 h-5 w-5 shrink-0 accent-indigo-600"
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold leading-snug">{d.name}</span>
-                    <span className="sb-muted block text-sm">
+                    <span className="block font-semibold text-slate-800">{d.name}</span>
+                    <span className="block text-slate-700">
                       осталось {formatMoney(Math.round(d.balance))} · ставка{' '}
-                      {String(d.rate).replace('.', ',')}%
-                    </span>
-                    <span className="block text-sm">
-                      {d.holidayUntil ? (
-                        <>
-                          <b>Каникулы до {formatDate(d.holidayUntil)}</b>
-                          {d.minPay > 0
-                            ? `, потом платёж ${formatMoney(d.minPay)} в мес.`
-                            : ', платёж не указан'}
-                        </>
-                      ) : d.minPay > 0 ? (
-                        `платёж ${formatMoney(d.minPay)} в мес.`
-                      ) : (
-                        'платёж не указан'
-                      )}
+                      {String(d.rate).replace('.', ',')}% ·{' '}
+                      {d.minPay > 0 ? `платёж ${formatMoney(d.minPay)} в мес.` : 'платёж не указан'}
                     </span>
                     {weak && (
-                      <span className="mt-1 flex items-center gap-1 text-sm text-amber-800">
-                        <Icon name="alert" className="h-4 w-4 shrink-0" />
-                        Платёж меньше начисляемых процентов: сам по себе долг не уменьшается.
+                      <span className="mt-1 block text-sm text-amber-800">
+                        ⚠️ Платёж меньше начисляемых процентов: сам по себе долг не уменьшается.
                       </span>
                     )}
                   </span>
@@ -626,158 +384,22 @@ export default function DebtCalculatorPage() {
             )
           })}
         </ul>
-      </section>
-
-      {/* ---------- Расходы на жизнь ---------- */}
-      <section className={`${card} space-y-3`}>
-        <CardHead
-          icon="receipt"
-          title="Расходы на жизнь"
-          hint="обязательные траты в месяц"
-        />
-        <p className="sb-muted text-sm">
-          Сколько в месяц уходит на жизнь без долгов. Эти деньги калькулятор не будет отдавать на
-          кредиты.
-        </p>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          {LIVING_FIELDS.map((f) => (
-            <Field key={f.key} label={f.label}>
-              <input
-                className={inputClass}
-                inputMode="decimal"
-                placeholder={f.placeholder}
-                value={living[f.key]}
-                onChange={(e) => {
-                  setLivingMsg('')
-                  setLiving((cur) => ({ ...cur, [f.key]: e.target.value }))
-                }}
-              />
-            </Field>
-          ))}
+        <div className="rounded-xl bg-slate-100 px-4 py-3 text-slate-700">
+          Всего осталось: <b>{formatMoney(Math.round(balanceTotal))}</b>
+          <br />
+          Обязательные платежи: <b>{formatMoney(Math.round(minTotal))}</b> в месяц
         </div>
+      </div>
 
-        {livingAvg !== null && (
-          <p className="sb-plate text-sm">
-            По вашим записям за последние 3 месяца вы тратили в среднем{' '}
-            <b>{formatMoney(Math.round(livingAvg))}</b> в месяц (без платежей по долгам).
-            Сейчас вы указали <b>{formatMoney(Math.round(livingTotal))}</b>.
-          </p>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={handleSaveLiving}
-            disabled={saveLiving.isPending}
-            className={btnPrimary}
-          >
-            {saveLiving.isPending ? 'Сохраняем…' : 'Сохранить расходы'}
-          </button>
-          {livingMsg && <span className="sb-muted text-sm">{livingMsg}</span>}
-        </div>
-      </section>
-
-      {/* ---------- Бюджет на месяц ---------- */}
-      <section className={`${card} space-y-3`}>
-        <CardHead
-          icon="wallet"
-          title="Бюджет на месяц"
-          hint="доход, жизнь, платежи и что остаётся"
-        />
-
-        <Field label="Доход в месяц, ₽">
-          <input
-            className={inputClass}
-            inputMode="decimal"
-            placeholder={
-              scheduleIncome > 0 ? `Из графика: ${scheduleIncome}` : 'Например: 70000'
-            }
-            value={incomeInput}
-            onChange={(e) => setIncomeInput(e.target.value)}
-          />
-        </Field>
-        <p className="sb-muted -mt-1 text-sm">
-          {isPersonal
-            ? scheduleIncome > 0
-              ? 'Подставлено из графика зарплаты. Можно вписать свою сумму, а если очистить поле, вернётся сумма из графика.'
-              : 'В графике зарплаты нет суммы, поэтому впишите доход вручную.'
-            : 'Впишите доход в месяц вручную.'}
+      {/* Сколько сверху */}
+      <div className={`${card} space-y-3 p-5`}>
+        <h2 className="text-lg font-semibold text-slate-800">Сколько можете добавлять сверху?</h2>
+        <p className="text-slate-600">
+          Сумма в месяц сверх обязательных платежей. Если по долгу маме платежа нет, эти деньги и
+          пойдут на него (поставьте его первым в «Моём порядке»).
         </p>
-
-        {hasIncome ? (
-          <>
-            <ul className="space-y-2">
-              <li className="sb-row justify-between text-sm">
-                <span>Доход</span>
-                <b>{formatMoney(Math.round(incomeValue))}</b>
-              </li>
-              <li className="sb-row justify-between text-sm">
-                <span>Расходы на жизнь</span>
-                <b>−{formatMoney(Math.round(livingTotal))}</b>
-              </li>
-              <li className="sb-row justify-between text-sm">
-                <span>Обязательные платежи по долгам</span>
-                <b>−{formatMoney(Math.round(minNow))}</b>
-              </li>
-            </ul>
-            <div
-              className={`rounded-2xl p-3 ${
-                free >= 0 ? 'sb-alert' : 'bg-rose-50 text-rose-800'
-              }`}
-            >
-              {free >= 0 ? (
-                <>
-                  <p className="text-sm">Остаётся на досрочное погашение</p>
-                  <p className="font-serif text-[1.5rem] font-bold leading-tight">
-                    {formatMoney(Math.round(free))}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm font-semibold">
-                    Не хватает {formatMoney(Math.round(-free))} в месяц
-                  </p>
-                  <p className="text-sm">
-                    Доход меньше, чем расходы на жизнь и обязательные платежи. Проверьте суммы
-                    или поговорите с банком о реструктуризации.
-                  </p>
-                </>
-              )}
-            </div>
-          </>
-        ) : (
-          <p className="sb-muted text-sm">
-            Введите доход, и здесь появится расчёт: сколько остаётся после жизни и платежей.
-          </p>
-        )}
-
-        {onHoliday.length > 0 && (
-          <div className="sb-plate space-y-1 text-sm">
-            {onHoliday.map((d) => (
-              <p key={d.id}>
-                <b>{d.name}</b>: сейчас каникулы
-                {d.holidayUntil ? ` до ${formatDate(d.holidayUntil)}` : ''}. Потом добавится
-                платёж {d.minPay > 0 ? formatMoney(d.minPay) : '(сумма не указана)'}, и свободных
-                денег станет меньше.
-              </p>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* ---------- Сколько сверху ---------- */}
-      <section className={`${card} space-y-3`}>
-        <CardHead
-          icon="target"
-          title="Сколько добавлять сверху?"
-          hint="сверх обязательных платежей"
-        />
-        <p className="sb-muted text-sm">
-          Если по долгу маме платежа нет, эти деньги и пойдут на него (поставьте его первым в «Моём
-          порядке»). Кредиты на каникулах деньги сверху не получают.
-        </p>
-        <Field label="Сверху в месяц, ₽">
+        <label className="block">
+          <span className="mb-1 block font-medium text-slate-700">Сверху в месяц, ₽</span>
           <input
             className={inputClass}
             inputMode="decimal"
@@ -785,54 +407,42 @@ export default function DebtCalculatorPage() {
             onChange={(e) => setExtraInput(e.target.value)}
             placeholder="0"
           />
-        </Field>
+        </label>
         <div className="flex flex-wrap gap-2">
           {[0, 1000, 3000, 5000].map((v) => (
             <button
               key={v}
               type="button"
               onClick={() => setExtraInput(v === 0 ? '' : String(v))}
-              className={chipClass(extra === v)}
+              className={`rounded-xl border-2 px-4 py-2 font-medium ${
+                extra === v
+                  ? 'border-indigo-600 bg-indigo-600 text-white'
+                  : 'border-slate-300 bg-white text-slate-700'
+              }`}
             >
               {v === 0 ? '0' : formatMoney(v)}
             </button>
           ))}
-          {hasIncome && suggest > 0 && (
-            <button
-              type="button"
-              onClick={() => setExtraInput(String(suggest))}
-              className={chipClass(extra === suggest)}
-            >
-              Всё свободное: {formatMoney(suggest)}
-            </button>
-          )}
         </div>
-        {hasIncome && extra > Math.max(free, 0) + 1 && (
-          <p className="flex items-center gap-1.5 text-sm text-amber-800">
-            <Icon name="alert" className="h-4 w-4 shrink-0" />
-            Это больше, чем остаётся после жизни и обязательных платежей (
-            {formatMoney(Math.max(0, Math.round(free)))}).
-          </p>
-        )}
-      </section>
+      </div>
 
       {inc.length === 0 && (
-        <div className={`${card} text-sm`}>Отметьте галочкой хотя бы один долг.</div>
+        <div className={`${card} p-5 text-slate-700`}>Отметьте галочкой хотя бы один долг.</div>
       )}
 
       {inc.length > 0 && budget <= 0 && (
-        <div className={`${card} text-sm`}>
-          Сейчас платежей по долгам нет (каникулы или платёж не указан), и сверху ничего не
-          добавлено. Введите сумму выше, чтобы увидеть расчёт.
+        <div className={`${card} p-5 text-slate-700`}>
+          Ни у одного долга не указан платёж, и сверху ничего не добавлено. Введите сумму выше,
+          чтобы увидеть расчёт.
         </div>
       )}
 
       {inc.length > 0 && budget > 0 && (
         <>
-          {/* ---------- Способы ---------- */}
-          <section className="space-y-2.5">
-            <h2 className="px-1 font-serif text-[1.15rem] font-bold">Выберите способ</h2>
-            <div className="grid gap-2.5 sm:grid-cols-3">
+          {/* Способы */}
+          <div>
+            <h2 className="mb-3 text-lg font-semibold text-slate-800">Выберите способ</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
               {cards.map((c) => {
                 const r = results[c.id]
                 const on = chosen === c.id
@@ -847,51 +457,44 @@ export default function DebtCalculatorPage() {
                     type="button"
                     aria-pressed={on}
                     onClick={() => setPicked(c.id)}
-                    className={`rounded-3xl border-2 p-4 text-left ${
-                      on
-                        ? 'border-[var(--accent)] bg-[var(--soft)]'
-                        : 'border-transparent bg-[var(--surface)] shadow-sm'
+                    className={`rounded-2xl border-2 p-4 text-left ${
+                      on ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 bg-white'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-bold leading-snug">{c.title}</p>
+                      <p className="font-semibold text-slate-800">{c.title}</p>
                       {starred === c.id && (
-                        <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[0.7rem] font-bold text-amber-900">
-                          Выгоднее
+                        <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                          ⭐ Выгоднее
                         </span>
                       )}
                     </div>
-                    <p className="sb-muted mt-1 text-sm">{c.hint}</p>
-                    <p className="sb-muted mt-3 text-sm">Свободны через</p>
-                    <p className="font-serif text-[1.25rem] font-bold leading-tight">
+                    <p className="mt-1 text-sm text-slate-600">{c.hint}</p>
+                    <p className="mt-3 text-sm text-slate-600">Свободны через</p>
+                    <p className="text-xl font-bold text-slate-800">
                       {r.months === null ? 'не получится' : monthsText(r.months)}
                     </p>
                     {r.months !== null && (
                       <>
-                        <p className="sb-muted mt-2 text-sm">Проценты (переплата)</p>
-                        <p className="font-serif text-[1.1rem] font-bold">
+                        <p className="mt-2 text-sm text-slate-600">Проценты (переплата)</p>
+                        <p className="text-lg font-bold text-slate-800">
                           {formatMoney(Math.round(r.totalInterest))}
                         </p>
                         {c.id === 'custom' && Number.isFinite(extraCost) && extraCost > 1 && (
-                          <p className="sb-muted mt-1 text-sm">
+                          <p className="mt-1 text-sm text-slate-600">
                             Дороже самого выгодного на {formatMoney(Math.round(extraCost))}
                           </p>
                         )}
                       </>
                     )}
-                    {on && (
-                      <p className="sb-ink-accent mt-2 inline-flex items-center gap-1 text-sm font-bold">
-                        <Icon name="check" className="h-4 w-4" />
-                        Выбрано
-                      </p>
-                    )}
+                    {on && <p className="mt-2 text-sm font-semibold text-indigo-700">✓ Выбрано</p>}
                   </button>
                 )
               })}
             </div>
 
             {a.months !== null && s.months !== null && (
-              <p className="px-1 text-sm">
+              <p className="mt-3 text-slate-700">
                 {diffInterest <= 1 && diffMonths === 0
                   ? 'Оба способа дают одинаковый результат — выбирайте любой.'
                   : `Разница между способами: ${formatMoney(Math.round(diffInterest))} и ${
@@ -903,29 +506,32 @@ export default function DebtCalculatorPage() {
                     }`}
               </p>
             )}
-          </section>
+          </div>
 
-          {/* ---------- Мой порядок ---------- */}
+          {/* Мой порядок */}
           {chosen === 'custom' && (
-            <section className={`${card} space-y-3`}>
-              <CardHead icon="tasks" title="Ваш порядок" hint="что закрывать первым" />
-              <p className="sb-muted text-sm">
+            <div className={`${card} space-y-3 p-5`}>
+              <h2 className="text-lg font-semibold text-slate-800">Ваш порядок</h2>
+              <p className="text-slate-600">
                 Обязательные платежи вносятся по всем долгам. Деньги сверху идут на самый верхний
                 долг, а когда он закроется, на следующий.
               </p>
               <ol className="space-y-2">
                 {customOrder.map((id, i) => (
-                  <li key={id} className="sb-row">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-bold text-white">
+                  <li
+                    key={id}
+                    className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-600 font-bold text-white">
                       {i + 1}
                     </span>
-                    <span className="min-w-0 flex-1 font-semibold">{nameOf(id)}</span>
+                    <span className="min-w-0 flex-1 font-medium text-slate-800">{nameOf(id)}</span>
                     <button
                       type="button"
                       aria-label="Выше"
                       disabled={i === 0}
                       onClick={() => move(id, -1)}
-                      className="sb-btn sb-btn-soft sb-btn-sm"
+                      className="rounded-lg border-2 border-slate-300 px-3 py-1.5 font-bold text-slate-700 disabled:opacity-30"
                     >
                       ↑
                     </button>
@@ -934,105 +540,88 @@ export default function DebtCalculatorPage() {
                       aria-label="Ниже"
                       disabled={i === customOrder.length - 1}
                       onClick={() => move(id, 1)}
-                      className="sb-btn sb-btn-soft sb-btn-sm"
+                      className="rounded-lg border-2 border-slate-300 px-3 py-1.5 font-bold text-slate-700 disabled:opacity-30"
                     >
                       ↓
                     </button>
                   </li>
                 ))}
               </ol>
-            </section>
+            </div>
           )}
 
           {res.months === null ? (
-            <div className="sb-alert flex items-start gap-2 text-sm">
-              <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>
-                При таких платежах долги не закроются: проценты съедают платежи. Добавьте сумму
-                «сверху» или узнайте в банке, можно ли увеличить платёж.
-              </p>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+              ⚠️ При таких платежах долги не закроются: проценты съедают платежи. Добавьте сумму
+              «сверху» или узнайте в банке, можно ли увеличить платёж.
             </div>
           ) : (
             <>
-              {/* ---------- План на месяц ---------- */}
-              <section className={`${card} space-y-3`}>
-                <CardHead icon="receipt" title="План на этот месяц" hint="сколько и куда внести" />
+              {/* План на месяц */}
+              <div className={`${card} space-y-3 p-5`}>
+                <h2 className="text-lg font-semibold text-slate-800">План на этот месяц</h2>
                 <ul className="space-y-2">
                   {chosenOrder.map((id) => {
                     const pay = res.firstMonth[id] ?? 0
-                    const hm = holidayOf(id)
                     return (
                       <li
                         key={id}
-                        className={`sb-row justify-between ${
-                          res.priorityId === id ? 'ring-2 ring-[var(--accent)]' : ''
+                        className={`flex items-baseline justify-between gap-3 rounded-xl px-4 py-3 ${
+                          res.priorityId === id ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'bg-slate-50'
                         }`}
                       >
                         <span className="min-w-0">
-                          <span className="block font-semibold leading-snug">{nameOf(id)}</span>
-                          {hm > 0 && (
-                            <span className="sb-muted block text-sm">
-                              каникулы, платить не нужно
-                            </span>
-                          )}
+                          <span className="block font-medium text-slate-800">{nameOf(id)}</span>
                           {res.priorityId === id && (
-                            <span className="sb-ink-accent block text-sm font-semibold">
-                              сюда в первую очередь идут «лишние» деньги
+                            <span className="block text-sm text-indigo-800">
+                              ← сюда в первую очередь идут «лишние» деньги
                             </span>
                           )}
                         </span>
-                        <span className="shrink-0 font-serif text-[1.1rem] font-bold">
+                        <span className="shrink-0 text-lg font-bold text-slate-800">
                           {formatMoney(Math.round(pay))}
                         </span>
                       </li>
                     )
                   })}
                 </ul>
-                <p className="text-sm">
-                  Всего на долги в этом месяце: <b>{formatMoney(Math.round(budget))}</b>
+                <p className="text-slate-700">
+                  Всего в этом месяце: <b>{formatMoney(Math.round(budget))}</b>
                 </p>
-                {hasIncome && (
-                  <p className="sb-muted text-sm">
-                    Вместе с расходами на жизнь ({formatMoney(Math.round(livingTotal))}) выходит{' '}
-                    {formatMoney(Math.round(budget + livingTotal))} при доходе{' '}
-                    {formatMoney(Math.round(incomeValue))}.
-                  </p>
-                )}
-              </section>
+              </div>
 
-              {/* ---------- Когда закроется ---------- */}
-              <section className={`${card} space-y-3`}>
-                <CardHead icon="calendar" title="Когда закроется каждый долг" hint="по порядку" />
-                <ul className="space-y-2">
+              {/* Когда закроется */}
+              <div className={`${card} space-y-2 p-5`}>
+                <h2 className="text-lg font-semibold text-slate-800">Когда закроется каждый долг</h2>
+                <ul>
                   {Object.entries(res.closedAt)
                     .sort((x, y) => x[1] - y[1])
                     .map(([id, m]) => (
-                      <li key={id} className="sb-row justify-between">
-                        <span className="min-w-0 font-semibold">{nameOf(id)}</span>
-                        <span className="shrink-0 text-right text-sm">
+                      <li
+                        key={id}
+                        className="flex items-baseline justify-between gap-3 border-b border-slate-100 py-2 last:border-0"
+                      >
+                        <span className="font-medium text-slate-800">{nameOf(id)}</span>
+                        <span className="text-right text-slate-700">
                           {monthLabel(m - 1)}
-                          <span className="sb-muted block">через {monthsText(m)}</span>
+                          <span className="block text-sm text-slate-500">через {monthsText(m)}</span>
                         </span>
                       </li>
                     ))}
                 </ul>
-              </section>
+              </div>
 
-              {/* ---------- График ---------- */}
-              <section className={`${card} space-y-3`}>
-                <CardHead
-                  icon="calculator"
-                  title="Как уменьшается общий долг"
-                  hint="остаток по месяцам"
-                />
+              {/* Картинка */}
+              <div className={`${card} space-y-3 p-5`}>
+                <h2 className="text-lg font-semibold text-slate-800">Как уменьшается общий долг</h2>
                 <Chart series={res.series} months={res.months} />
-              </section>
+              </div>
             </>
           )}
 
-          {/* ---------- А если больше ---------- */}
-          <section className={`${card} space-y-3`}>
-            <CardHead icon="plus" title="А если добавлять больше?" hint="что изменится" />
+          {/* А если больше */}
+          <div className={`${card} space-y-3 p-5`}>
+            <h2 className="text-lg font-semibold text-slate-800">А если добавлять больше?</h2>
             <ul className="space-y-2">
               {addOptions.map((add) => {
                 const r = simulate(inc, chosenOrder, extra + add)
@@ -1050,19 +639,17 @@ export default function DebtCalculatorPage() {
                       : 'срок почти не меняется'
                 }
                 return (
-                  <li key={add} className="sb-row text-sm">
-                    <span>
-                      <b>+{formatMoney(add)} в месяц</b> → {text}
-                    </span>
+                  <li key={add} className="rounded-xl bg-slate-50 px-4 py-3 text-slate-700">
+                    <b className="text-slate-800">+{formatMoney(add)} в месяц</b> → {text}
                   </li>
                 )
               })}
             </ul>
-          </section>
+          </div>
         </>
       )}
 
-      <p className="sb-muted px-1 text-sm">
+      <p className="text-sm text-slate-500">
         Это приблизительный расчёт: проценты считаются раз в месяц, а банк может считать иначе.
         Если по договору есть штрафы за досрочное погашение, учитывайте их отдельно. Остатки
         берутся из раздела «Долги и кредиты».
@@ -1093,19 +680,19 @@ function Chart({ series, months }: { series: number[]; months: number }) {
           const h = v > 0 ? Math.max(6, (v / max) * 130) : 4
           return (
             <div key={k} className="flex min-w-0 flex-1 flex-col items-center justify-end">
-              <span className="mb-1 text-xs font-bold">{compact(v)}</span>
+              <span className="mb-1 text-xs font-semibold text-slate-700">{compact(v)}</span>
               <div
-                className={`w-full rounded-t-lg ${v > 0 ? 'bg-[var(--accent)]' : 'bg-emerald-500'}`}
+                className={`w-full rounded-t-md ${v > 0 ? 'bg-indigo-500' : 'bg-emerald-500'}`}
                 style={{ height: `${h}px` }}
               />
-              <span className="sb-muted mt-1 whitespace-pre-line text-center text-xs leading-tight">
+              <span className="mt-1 whitespace-pre-line text-center text-xs leading-tight text-slate-600">
                 {label(k)}
               </span>
             </div>
           )
         })}
       </div>
-      <p className="sb-muted mt-3 text-sm">
+      <p className="mt-3 text-sm text-slate-600">
         Каждый столбик — сколько всего останется выплатить к этому времени. Последний зелёный
         столбик — «долгов больше нет».
       </p>
