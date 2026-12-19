@@ -1,4 +1,7 @@
 import { useState, type ReactNode } from 'react'
+import { btnPrimary, inputClass, card } from '../../components/ui'
+import Icon from '../../components/Icon'
+
 
 export default function AuthLayout({
   title,
@@ -10,27 +13,32 @@ export default function AuthLayout({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+    <div
+      data-section="home"
+      className="app-bg flex min-h-screen items-center justify-center p-4"
+    >
       <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-600 text-3xl shadow-md">
-            📋
+        <div className="mb-5 text-center">
+          <div
+            className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-3xl text-white shadow-md"
+            style={{ background: 'var(--accent)' }}
+          >
+            <Icon name="check" className="h-7 w-7" />
           </div>
-          <p className="text-lg font-semibold text-slate-700">Планировщик</p>
+          <p className="font-serif text-xl font-bold">Планировщик</p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <h1 className="text-2xl font-bold text-slate-800">{title}</h1>
-          {subtitle && <p className="mt-2 text-slate-600">{subtitle}</p>}
-          <div className="mt-6">{children}</div>
+
+        <div className={card}>
+          <h1 className="font-serif text-[1.6rem] font-bold leading-tight">{title}</h1>
+          {subtitle && <p className="sb-muted mt-1.5 text-sm">{subtitle}</p>}
+          <div className="mt-5">{children}</div>
         </div>
       </div>
     </div>
   )
 }
 
-const fieldClass =
-  'w-full rounded-xl border-2 border-slate-300 bg-white px-4 py-3 text-base text-slate-800 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100'
 
 type FieldProps = {
   label: string
@@ -42,6 +50,7 @@ type FieldProps = {
   required?: boolean
   minLength?: number
 }
+
 
 export function AuthField({
   label,
@@ -56,7 +65,7 @@ export function AuthField({
 }: FieldProps & { type?: 'text' | 'email' }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block font-medium text-slate-700">{label}</span>
+      <span className="mb-1.5 block text-sm font-bold">{label}</span>
       <input
         type={type}
         required={required}
@@ -67,12 +76,13 @@ export function AuthField({
         autoCapitalize={type === 'email' ? 'none' : undefined}
         spellCheck={false}
         onChange={(e) => onChange(e.target.value)}
-        className={fieldClass}
+        className={inputClass}
       />
-      {hint && <span className="mt-1.5 block text-sm text-slate-500">{hint}</span>}
+      {hint && <span className="sb-muted mt-1.5 block text-xs">{hint}</span>}
     </label>
   )
 }
+
 
 export function PasswordField({
   label,
@@ -86,9 +96,10 @@ export function PasswordField({
 }: FieldProps) {
   const [visible, setVisible] = useState(false)
 
+
   return (
     <label className="block">
-      <span className="mb-1.5 block font-medium text-slate-700">{label}</span>
+      <span className="mb-1.5 block text-sm font-bold">{label}</span>
       <div className="relative">
         <input
           type={visible ? 'text' : 'password'}
@@ -98,31 +109,34 @@ export function PasswordField({
           placeholder={placeholder}
           autoComplete={autoComplete}
           onChange={(e) => onChange(e.target.value)}
-          className={fieldClass + ' pr-28'}
+          className={`${inputClass} pr-28`}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+          className="sb-ink-accent absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1.5 text-xs font-bold"
+          style={{ background: 'var(--soft-2)' }}
         >
-          {visible ? '🙈 Скрыть' : '👁 Показать'}
+          {visible ? 'Скрыть' : 'Показать'}
         </button>
       </div>
-      {hint && <span className="mt-1.5 block text-sm text-slate-500">{hint}</span>}
+      {hint && <span className="sb-muted mt-1.5 block text-xs">{hint}</span>}
     </label>
   )
 }
+
 
 export function AuthError({ children }: { children: ReactNode }) {
   return (
     <div
       role="alert"
-      className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700"
+      className="flex items-start gap-2 rounded-2xl bg-rose-50 p-3 text-sm text-rose-700"
     >
-      ⚠️ {children}
+      <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
+      <span>{children}</span>
     </div>
   )
 }
 
-export const authButtonClass =
-  'w-full rounded-xl bg-indigo-600 px-4 py-3.5 text-lg font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60'
+
+export const authButtonClass = `${btnPrimary} w-full`

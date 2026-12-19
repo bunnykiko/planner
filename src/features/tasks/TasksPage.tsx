@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type ComponentProps, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../auth/useAuth'
@@ -8,7 +8,21 @@ import { useWallets, type Wallet } from '../wallets/useWallets'
 import { useCategories, type Category } from '../transactions/hooks'
 import { useTaskLists, useTasks, type Task, type TaskList } from './hooks'
 import { formatDate, formatMoney, parseAmount, today } from '../../lib/format'
-import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
+import {
+  btnGhost,
+  btnPrimary,
+  btnSmall,
+  card,
+  emptyBox,
+  inputClass,
+  rowClass,
+} from '../../components/ui'
+import Icon from '../../components/Icon'
+import { CardHead, PageTitle, Tile } from '../../components/blocks'
+import { Field, Modal } from '../../components/Modal'
+
+
+type IconName = ComponentProps<typeof Icon>['name']
 
 
 /* ---------- Даты ---------- */
@@ -39,75 +53,24 @@ function mondayOf(iso: string): string {
 }
 
 
-// "2025-03-07" -> "пятница, 7 марта"
+// "2025-03-07" -> "Пятница, 7 марта"
 function dayTitle(iso: string): string {
-  return new Date(iso + 'T00:00:00').toLocaleDateString('ru-RU', {
+  const s = new Date(iso + 'T00:00:00').toLocaleDateString('ru-RU', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
   })
+  return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 
-/* ---------- Всплывающее окно ---------- */
-
-
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string
-  onClose: () => void
-  children: ReactNode
-}) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
-      <button
-        type="button"
-        aria-label="Закрыть"
-        className="absolute inset-0 bg-black/40"
-        onClick={onClose}
-      />
-      <div className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-4 pb-8 shadow-xl sm:max-w-lg sm:rounded-3xl sm:p-6">
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold text-slate-900">{title}</h2>
-          <button type="button" onClick={onClose} className={btnGhost}>
-            Закрыть
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  )
+// активная пилюля — цветная, остальные — мягкие
+function pill(active: boolean): string {
+  return active ? `${btnPrimary} sb-btn-sm` : btnSmall
 }
 
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-base font-medium text-slate-800">{label}</span>
-      {children}
-    </label>
-  )
-}
-
-
-/* ---------- Карточка задачи ---------- */
+/* ---------- Строка задачи ---------- */
 
 
 function TaskCard({
@@ -249,100 +212,97 @@ function TaskCard({
   const busy = complete.isPending || reopen.isPending || remove.isPending
 
 
-  const accent = task.is_done
-    ? 'border-l-emerald-600 bg-slate-50'
-    : overdue
-      ? 'border-l-red-600 bg-white'
-      : 'border-l-indigo-500 bg-white'
-
-
   return (
-    <li className={`rounded-xl border border-l-4 border-slate-200 p-3 sm:p-4 ${accent}`}>
-      {listName && (
-        <p className="mb-0.5 text-sm font-semibold text-indigo-700">{listName}</p>
-      )}
-
-
-      <div className="flex items-start justify-between gap-3">
-        <p
-          className={`text-lg font-semibold leading-snug ${
-            task.is_done ? 'text-slate-600 line-through' : 'text-slate-900'
-          }`}
-        >
-          {task.title}
-        </p>
-        {task.amount !== null && (
-          <span
-            className={`shrink-0 text-lg font-bold ${
-              task.amount_type === 'income' ? 'text-green-600' : 'text-red-600'
-            }`}
-          >
-            {task.amount_type === 'income' ? '+' : '−'}
-            {formatMoney(task.amount)}
-          </span>
-        )}
-      </div>
-
-
-      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-slate-700">
-        {task.due_date && (
-          <span className={overdue ? 'font-semibold text-red-600' : ''}>
-            {overdue ? '⚠ Просрочено: ' : '📅 '}
-            {formatDate(task.due_date)}
-            {task.due_time ? `, ${task.due_time.slice(0, 5)}` : ''}
-          </span>
-        )}
-        {task.is_done && <span className="font-semibold text-emerald-700">✓ Выполнено</span>}
-        {assigneeName && (
-          <span className="flex items-center gap-1.5">
-            <span
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-800"
-              aria-hidden="true"
-            >
-              {assigneeName.charAt(0).toUpperCase()}
-            </span>
-            {assigneeName}
-          </span>
-        )}
-      </div>
-
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <li className={`${rowClass} space-y-2`}>
+      <div className="flex items-start gap-3">
         <button
           type="button"
           onClick={handleCheck}
           disabled={busy}
-          className={
+          aria-label={task.is_done ? 'Вернуть в список' : 'Отметить выполненной'}
+          title={task.is_done ? 'Вернуть в список' : 'Готово'}
+          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 disabled:opacity-60"
+          style={
             task.is_done
-              ? btnGhost
-              : 'min-h-12 lg:min-h-11 rounded-xl border-2 border-emerald-700 bg-white px-5 py-2 text-base font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60'
+              ? { background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff' }
+              : { borderColor: 'var(--accent)' }
           }
         >
-          {task.is_done ? '↩ Вернуть в список' : '✓ Готово'}
+          {task.is_done && <Icon name="check" className="h-4 w-4" />}
         </button>
-        <button
-          type="button"
-          onClick={handleDelete}
-          disabled={busy}
-          className="min-h-12 lg:min-h-11 rounded-xl px-3 text-base font-medium text-red-600 hover:underline disabled:opacity-60"
-        >
-          Удалить
-        </button>
+
+
+        <div className="min-w-0 flex-1">
+          {listName && <p className="sb-ink-accent text-xs font-semibold">{listName}</p>}
+          <p
+            className={`font-semibold leading-snug ${task.is_done ? 'sb-muted line-through' : ''}`}
+          >
+            {task.title}
+          </p>
+          <div className="sb-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            {task.due_date && (
+              <span
+                className={`flex items-center gap-1 ${overdue ? 'font-semibold text-rose-600' : ''}`}
+              >
+                <Icon name={overdue ? 'alert' : 'calendar'} className="h-3.5 w-3.5" />
+                {overdue ? 'Просрочено: ' : ''}
+                {formatDate(task.due_date)}
+                {task.due_time ? `, ${task.due_time.slice(0, 5)}` : ''}
+              </span>
+            )}
+            {assigneeName && (
+              <span className="flex items-center gap-1">
+                <span
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold"
+                  style={{ background: 'var(--soft-2)' }}
+                  aria-hidden="true"
+                >
+                  {assigneeName.charAt(0).toUpperCase()}
+                </span>
+                {assigneeName}
+              </span>
+            )}
+          </div>
+        </div>
+
+
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {task.amount !== null && (
+            <span
+              className={`font-serif font-bold ${
+                task.amount_type === 'income' ? 'text-emerald-700' : 'text-rose-700'
+              }`}
+            >
+              {task.amount_type === 'income' ? '+' : '−'}
+              {formatMoney(task.amount)}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={busy}
+            aria-label="Удалить задачу"
+            title="Удалить"
+            className="sb-muted rounded-full p-1.5 disabled:opacity-60"
+          >
+            <Icon name="trash" className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
 
       {confirming && !task.is_done && (
-        <form onSubmit={handleConfirm} className="mt-3 space-y-3 rounded-xl bg-slate-100 p-3">
+        <form onSubmit={handleConfirm} className="sb-plate space-y-3 rounded-2xl p-3">
           {wallets.length === 0 ? (
-            <p className="text-base text-slate-700">
-              Чтобы записать операцию, нужен кошелёк в этом пространстве (раздел «Деньги»).
+            <p className="text-sm">
+              Чтобы записать операцию, нужен кошелёк в этом пространстве (раздел «Мои деньги»).
               Можно просто отметить задачу выполненной.
             </p>
           ) : (
             <>
-              <p className="text-base text-slate-800">
-                Записать {task.amount_type === 'income' ? 'доход' : 'расход'} по этой задаче?
-                Сумму можно изменить, если по факту вышло иначе.
+              <p className="text-sm">
+                Записать {task.amount_type === 'income' ? 'доход' : 'расход'} по этой задаче? Сумму
+                можно изменить, если по факту вышло иначе.
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Сумма, ₽">
@@ -395,7 +355,7 @@ function TaskCard({
           )}
 
 
-          {error && <p className="text-base font-medium text-red-600">{error}</p>}
+          {error && <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
 
           <div className="flex flex-wrap gap-2">
@@ -505,16 +465,8 @@ function AddTaskForm({
   }
 
 
-  const seg = (active: boolean) =>
-    `min-h-12 lg:min-h-11 flex-1 rounded-xl border-2 px-3 text-base font-semibold ${
-      active
-        ? 'border-indigo-600 bg-indigo-600 text-white'
-        : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
-    }`
-
-
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-3">
       <Field label="Что нужно сделать?">
         <input
           className={inputClass}
@@ -584,29 +536,30 @@ function AddTaskForm({
       )}
 
 
-      <div className="rounded-xl bg-slate-100 p-3">
-        <label className="flex min-h-12 items-center gap-3 text-base font-medium text-slate-800">
+      <div className="sb-plate rounded-2xl p-3">
+        <label className="flex items-center gap-3 text-sm font-semibold">
           <input
             type="checkbox"
-            className="h-6 w-6 accent-indigo-600"
+            className="h-5 w-5"
+            style={{ accentColor: 'var(--accent)' }}
             checked={withAmount}
             onChange={(e) => setWithAmount(e.target.checked)}
           />
           Есть сумма (покупка или доход)
         </label>
         {withAmount && (
-          <div className="mt-2 space-y-3">
+          <div className="mt-3 space-y-3">
             <div className="flex gap-2">
               <button
                 type="button"
-                className={seg(amountType === 'expense')}
+                className={`${pill(amountType === 'expense')} flex-1`}
                 onClick={() => setAmountType('expense')}
               >
                 − Расход
               </button>
               <button
                 type="button"
-                className={seg(amountType === 'income')}
+                className={`${pill(amountType === 'income')} flex-1`}
                 onClick={() => setAmountType('income')}
               >
                 + Доход
@@ -624,7 +577,7 @@ function AddTaskForm({
       </div>
 
 
-      {error && <p className="text-base font-medium text-red-600">{error}</p>}
+      {error && <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
 
       <button type="submit" disabled={add.isPending} className={`${btnPrimary} w-full`}>
@@ -756,33 +709,15 @@ function TasksContent() {
   }
 
 
-  function section(title: string, tone: string, items: Task[]) {
+  function section(title: string, icon: IconName, items: Task[]) {
     if (items.length === 0) return null
     return (
-      <section key={title} className="space-y-2">
-        <h2 className={`text-lg font-bold ${tone}`}>
-          {title} · {items.length}
-        </h2>
-        <ul className="space-y-3">{items.map(row)}</ul>
+      <section key={title} data-section="tasks" className={`${card} space-y-3`}>
+        <CardHead icon={icon} title={title} hint={`Задач: ${items.length}`} />
+        <ul className="space-y-2">{items.map(row)}</ul>
       </section>
     )
   }
-
-
-  const chip = (active: boolean) =>
-    `min-h-11 rounded-full border-2 px-4 text-base font-medium ${
-      active
-        ? 'border-indigo-600 bg-indigo-600 text-white'
-        : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
-    }`
-
-
-  const tabBtn = (active: boolean) =>
-    `min-h-12 rounded-xl border-2 px-2 text-base font-bold ${
-      active
-        ? 'border-indigo-600 bg-indigo-600 text-white'
-        : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
-    }`
 
 
   // --- вкладка «Сегодня» ---
@@ -792,6 +727,7 @@ function TasksContent() {
   const doneToday = done.filter((t) => t.due_date === t0)
   const nothingToday =
     overdueTasks.length === 0 && todayTasks.length === 0 && undatedTasks.length === 0
+  const withAmountCount = open.filter((t) => t.amount !== null).length
 
 
   // --- вкладка «Неделя» ---
@@ -803,67 +739,68 @@ function TasksContent() {
   const laterTasks = open.filter((t) => t.due_date !== null && t.due_date > t0).sort(byDue)
 
 
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'today', label: 'Сегодня' },
+    { id: 'week', label: 'Неделя' },
+    { id: 'all', label: 'Все' },
+  ]
+
+
   return (
     <div className="space-y-4">
-      <div className={`${card} space-y-4`}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-slate-900">Задачи</h1>
-            <p className="truncate text-base text-slate-700">
-              {shared ? '👥' : '👤'} {space.name} · осталось: {open.length}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAdding({ date: tab === 'today' || tab === 'all' ? t0 : '' })}
-            className={`${btnPrimary} shrink-0`}
-          >
-            + Добавить
-          </button>
-        </div>
+      <PageTitle
+        title="Задачи"
+        hint={`${shared ? 'Общий бюджет' : 'Личное'}: ${space.name} · осталось: ${open.length}`}
+      />
 
 
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Tile icon="calendar" value={String(todayTasks.length)} label="На сегодня" color="mint" />
+        <Tile icon="alert" value={String(overdueTasks.length)} label="Просрочено" color="pink" />
+        <Tile
+          icon="check"
+          value={String(doneToday.length)}
+          label="Выполнено сегодня"
+          color="cream"
+        />
+        <Tile icon="wallet" value={String(withAmountCount)} label="С суммой" color="lavender" />
+      </div>
+
+
+      <button
+        type="button"
+        onClick={() => setAdding({ date: tab === 'today' || tab === 'all' ? t0 : '' })}
+        className={`${btnPrimary} w-full sm:w-auto`}
+      >
+        + Добавить задачу
+      </button>
+
+
+      <section data-section="tasks" className={`${card} space-y-3`}>
         <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Вид задач">
-          <button
-            role="tab"
-            aria-selected={tab === 'today'}
-            className={tabBtn(tab === 'today')}
-            onClick={() => setTab('today')}
-          >
-            Сегодня
-          </button>
-          <button
-            role="tab"
-            aria-selected={tab === 'week'}
-            className={tabBtn(tab === 'week')}
-            onClick={() => setTab('week')}
-          >
-            Неделя
-          </button>
-          <button
-            role="tab"
-            aria-selected={tab === 'all'}
-            className={tabBtn(tab === 'all')}
-            onClick={() => setTab('all')}
-          >
-            Все
-          </button>
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              className={pill(tab === t.id)}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
 
         <div className="flex flex-wrap items-center gap-2">
-          <button className={chip(filter === 'all')} onClick={() => setFilter('all')}>
+          <button className={pill(filter === 'all')} onClick={() => setFilter('all')}>
             Все списки
           </button>
-          <button className={chip(filter === 'none')} onClick={() => setFilter('none')}>
+          <button className={pill(filter === 'none')} onClick={() => setFilter('none')}>
             Без списка
           </button>
           {lists.map((l) => (
-            <button
-              key={l.id}
-              className={chip(filter === l.id)}
-              onClick={() => setFilter(l.id)}
-            >
+            <button key={l.id} className={pill(filter === l.id)} onClick={() => setFilter(l.id)}>
               {l.name}
             </button>
           ))}
@@ -874,12 +811,13 @@ function TasksContent() {
 
 
         {(shared || (filter !== 'all' && filter !== 'none')) && (
-          <div className="flex flex-wrap items-center gap-4 text-base text-slate-800">
+          <div className="flex flex-wrap items-center gap-4 text-sm">
             {shared && (
-              <label className="flex min-h-11 items-center gap-2">
+              <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
-                  className="h-6 w-6 accent-indigo-600"
+                  className="h-5 w-5"
+                  style={{ accentColor: 'var(--accent)' }}
                   checked={onlyMine}
                   onChange={(e) => setOnlyMine(e.target.checked)}
                 />
@@ -887,34 +825,38 @@ function TasksContent() {
               </label>
             )}
             {filter !== 'all' && filter !== 'none' && (
-              <button onClick={handleDeleteList} className="text-red-600 hover:underline">
+              <button onClick={handleDeleteList} className="text-rose-600 hover:underline">
                 Удалить этот список
               </button>
             )}
           </div>
         )}
-      </div>
+      </section>
 
 
-      {isLoading && <p className="text-base text-slate-700">Загрузка…</p>}
-      {error && <p className="text-base text-red-600">Ошибка: {error.message}</p>}
+      {isLoading && <p className="sb-muted text-sm">Загрузка…</p>}
+      {error && (
+        <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">Ошибка: {error.message}</p>
+      )}
 
 
       {/* ---------- Сегодня ---------- */}
       {tab === 'today' && !isLoading && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {nothingToday && (
-            <div className={`${card} text-center`}>
-              <p className="text-lg font-semibold text-slate-900">На сегодня задач нет 🎉</p>
-              <p className="mt-1 text-base text-slate-700">
-                Посмотрите вкладку «Неделя» или добавьте новую задачу.
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setAdding({ date: t0 })}
+              className={`${emptyBox} flex w-full items-center justify-center gap-2 text-sm`}
+            >
+              <Icon name="plus" className="h-4 w-4" />
+              На сегодня задач нет. Нажмите, чтобы добавить
+            </button>
           )}
-          {section('Просрочено', 'text-red-600', overdueTasks)}
-          {section('Сегодня', 'text-indigo-700', todayTasks)}
-          {section('Без срока', 'text-slate-800', undatedTasks)}
-          {section('Выполнено сегодня', 'text-emerald-700', doneToday)}
+          {section('Просрочено', 'alert', overdueTasks)}
+          {section('Сегодня', 'calendar', todayTasks)}
+          {section('Без срока', 'tasks', undatedTasks)}
+          {section('Выполнено сегодня', 'check', doneToday)}
         </div>
       )}
 
@@ -922,24 +864,32 @@ function TasksContent() {
       {/* ---------- Неделя ---------- */}
       {tab === 'week' && !isLoading && (
         <div className="space-y-4">
-          <div className="grid grid-cols-3 items-center gap-2">
-            <button className={btnGhost} onClick={() => setWeekStart(addDays(weekStart, -7))}>
-              ← Назад
-            </button>
-            <button
-              className={btnGhost}
-              onClick={() => setWeekStart(thisWeek)}
-              disabled={weekStart === thisWeek}
-            >
-              Эта неделя
-            </button>
-            <button className={btnGhost} onClick={() => setWeekStart(addDays(weekStart, 7))}>
-              Вперёд →
-            </button>
-          </div>
-          <p className="text-center text-lg font-bold text-slate-900">
-            {formatDate(weekStart)} – {formatDate(addDays(weekStart, 6))}
-          </p>
+          <section data-section="tasks" className={`${card} space-y-3`}>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                className={btnSmall}
+                onClick={() => setWeekStart(addDays(weekStart, -7))}
+                aria-label="Предыдущая неделя"
+              >
+                <Icon name="chevronLeft" className="h-4 w-4" />
+              </button>
+              <p className="font-serif text-lg font-bold">
+                {formatDate(weekStart)} – {formatDate(addDays(weekStart, 6))}
+              </p>
+              <button
+                className={btnSmall}
+                onClick={() => setWeekStart(addDays(weekStart, 7))}
+                aria-label="Следующая неделя"
+              >
+                <Icon name="chevronRight" className="h-4 w-4" />
+              </button>
+            </div>
+            {weekStart !== thisWeek && (
+              <button className={btnSmall} onClick={() => setWeekStart(thisWeek)}>
+                Вернуться к этой неделе
+              </button>
+            )}
+          </section>
 
 
           <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
@@ -949,30 +899,39 @@ function TasksContent() {
               return (
                 <section
                   key={d}
-                  className={`${card} space-y-3 ${isToday ? 'border-2 border-indigo-500' : ''}`}
+                  data-section="tasks"
+                  className={`${card} space-y-3`}
+                  style={isToday ? { boxShadow: '0 0 0 2px var(--accent)' } : undefined}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="block text-lg font-bold text-slate-900 first-letter:uppercase">
-                      {dayTitle(d)}
-                      {isToday && (
-                        <span className="ml-2 rounded-full bg-indigo-100 px-2 py-0.5 text-sm font-semibold text-indigo-800">
-                          сегодня
-                        </span>
-                      )}
-                    </h2>
+                  <CardHead
+                    icon="calendar"
+                    title={dayTitle(d)}
+                    hint={isToday ? 'сегодня' : undefined}
+                    action={
+                      dayTasks.length > 0 ? (
+                        <button
+                          type="button"
+                          className={btnSmall}
+                          onClick={() => setAdding({ date: d })}
+                          aria-label={`Добавить задачу на ${dayTitle(d)}`}
+                        >
+                          <Icon name="plus" className="h-4 w-4" />
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                  {dayTasks.length === 0 ? (
                     <button
                       type="button"
-                      className={`${btnGhost} shrink-0`}
                       onClick={() => setAdding({ date: d })}
                       aria-label={`Добавить задачу на ${dayTitle(d)}`}
+                      className={`${emptyBox} flex w-full items-center justify-center gap-1 text-sm`}
                     >
-                      + Добавить
+                      <Icon name="plus" className="h-4 w-4" />
+                      Задач нет
                     </button>
-                  </div>
-                  {dayTasks.length === 0 ? (
-                    <p className="text-base text-slate-600">Задач нет</p>
                   ) : (
-                    <ul className="space-y-3">{dayTasks.map(row)}</ul>
+                    <ul className="space-y-2">{dayTasks.map(row)}</ul>
                   )}
                 </section>
               )
@@ -984,27 +943,38 @@ function TasksContent() {
 
       {/* ---------- Все ---------- */}
       {tab === 'all' && !isLoading && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {open.length === 0 && (
-            <div className={`${card} text-center`}>
-              <p className="text-lg font-semibold text-slate-900">Невыполненных задач нет 🎉</p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setAdding({ date: t0 })}
+              className={`${emptyBox} flex w-full items-center justify-center gap-2 text-sm`}
+            >
+              <Icon name="plus" className="h-4 w-4" />
+              Невыполненных задач нет. Нажмите, чтобы добавить
+            </button>
           )}
-          {section('Просрочено', 'text-red-600', overdueTasks)}
-          {section('Сегодня', 'text-indigo-700', todayTasks)}
-          {section('Позже', 'text-slate-800', laterTasks)}
-          {section('Без срока', 'text-slate-800', undatedTasks)}
+          {section('Просрочено', 'alert', overdueTasks)}
+          {section('Сегодня', 'calendar', todayTasks)}
+          {section('Позже', 'clock', laterTasks)}
+          {section('Без срока', 'tasks', undatedTasks)}
 
 
           {done.length > 0 && (
-            <section className="space-y-2">
+            <section data-section="tasks" className={`${card} space-y-3`}>
               <button
+                type="button"
                 onClick={() => setShowDone(!showDone)}
-                className="min-h-12 text-lg font-bold text-slate-800"
+                aria-expanded={showDone}
+                className="flex w-full items-center gap-2 text-left font-serif text-lg font-bold"
               >
-                {showDone ? '▾' : '▸'} Выполнено · {done.length}
+                <Icon
+                  name="chevronRight"
+                  className={`h-5 w-5 transition-transform ${showDone ? 'rotate-90' : ''}`}
+                />
+                Выполнено · {done.length}
               </button>
-              {showDone && <ul className="space-y-3">{done.map(row)}</ul>}
+              {showDone && <ul className="space-y-2">{done.map(row)}</ul>}
             </section>
           )}
         </div>

@@ -141,7 +141,7 @@ html[data-theme='dark'] [data-section] {
 
 @layer base {
   html {
-    font-size: 87.5%; /* 14px на телефоне */
+    font-size: 81.25%; /* 14px на телефоне */
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }

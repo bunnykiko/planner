@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { usePaySchedules } from './hooks'
@@ -11,7 +11,10 @@ import {
   type PayKind,
   type PaySchedule,
 } from './payDates'
-import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
+import { btnGhost, btnPrimary, btnSmall, card, emptyBox, inputClass } from '../../components/ui'
+import { Field } from '../../components/Modal'
+import Icon from '../../components/Icon'
+import { CardHead } from '../../components/blocks'
 import { formatDate, formatMoney, parseAmount, today } from '../../lib/format'
 
 const KIND_OPTIONS: { value: PayKind; label: string }[] = [
@@ -21,17 +24,8 @@ const KIND_OPTIONS: { value: PayKind; label: string }[] = [
   { value: 'irregular', label: 'Подработки (без графика)' },
 ]
 
-function Label({ text, children }: { text: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-base font-medium text-slate-800">{text}</span>
-      {children}
-    </label>
-  )
-}
-
 function ErrorBox({ text }: { text: string }) {
-  return <p className="rounded-xl bg-rose-50 p-3 text-base text-rose-700">{text}</p>
+  return <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{text}</p>
 }
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
@@ -128,21 +122,25 @@ function PayForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl bg-slate-50 p-4">
-      <h3 className="text-xl font-bold text-slate-900">
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-3 rounded-2xl p-3"
+      style={{ background: 'var(--soft)' }}
+    >
+      <h3 className="font-serif text-lg font-bold">
         {initial ? 'Изменить выплату' : 'Новая выплата'}
       </h3>
 
-      <Label text="Название">
+      <Field label="Название">
         <input
           className={inputClass}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Например: Зарплата"
         />
-      </Label>
+      </Field>
 
-      <Label text="Как часто вы получаете деньги">
+      <Field label="Как часто вы получаете деньги">
         <select
           className={inputClass}
           value={kind}
@@ -154,10 +152,10 @@ function PayForm({
             </option>
           ))}
         </select>
-      </Label>
+      </Field>
 
       {kind === 'weekly' && (
-        <Label text="В какой день недели">
+        <Field label="В какой день недели">
           <select
             className={inputClass}
             value={weekday}
@@ -169,11 +167,11 @@ function PayForm({
               </option>
             ))}
           </select>
-        </Label>
+        </Field>
       )}
 
       {kind === 'monthly' && (
-        <Label text="Какого числа">
+        <Field label="Какого числа">
           <select className={inputClass} value={day1} onChange={(e) => setDay1(e.target.value)}>
             {DAYS.map((d) => (
               <option key={d} value={d}>
@@ -181,12 +179,12 @@ function PayForm({
               </option>
             ))}
           </select>
-        </Label>
+        </Field>
       )}
 
       {kind === 'twice_monthly' && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Label text="Первая выплата (аванс), число">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Первая выплата (аванс), число">
             <select className={inputClass} value={day1} onChange={(e) => setDay1(e.target.value)}>
               {DAYS.map((d) => (
                 <option key={d} value={d}>
@@ -194,8 +192,8 @@ function PayForm({
                 </option>
               ))}
             </select>
-          </Label>
-          <Label text="Вторая выплата (зарплата), число">
+          </Field>
+          <Field label="Вторая выплата (зарплата), число">
             <select className={inputClass} value={day2} onChange={(e) => setDay2(e.target.value)}>
               {DAYS.map((d) => (
                 <option key={d} value={d}>
@@ -203,21 +201,21 @@ function PayForm({
                 </option>
               ))}
             </select>
-          </Label>
+          </Field>
         </div>
       )}
 
       {(kind === 'monthly' || kind === 'twice_monthly') && (
-        <p className="text-sm text-slate-600">
+        <p className="text-xs sb-muted">
           Если в каком-то месяце нет такого числа (например, 31-го в феврале), выплата будет
           отмечена в последний день месяца.
         </p>
       )}
 
       {kind !== 'irregular' && (
-        <div className={kind === 'twice_monthly' ? 'grid gap-4 sm:grid-cols-2' : ''}>
-          <Label
-            text={
+        <div className={kind === 'twice_monthly' ? 'grid gap-3 sm:grid-cols-2' : ''}>
+          <Field
+            label={
               kind === 'twice_monthly'
                 ? 'Сумма первой выплаты, ₽ (необязательно)'
                 : 'Сумма, ₽ (необязательно)'
@@ -230,9 +228,9 @@ function PayForm({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
-          </Label>
+          </Field>
           {kind === 'twice_monthly' && (
-            <Label text="Сумма второй выплаты, ₽ (необязательно)">
+            <Field label="Сумма второй выплаты, ₽ (необязательно)">
               <input
                 className={inputClass}
                 inputMode="decimal"
@@ -240,13 +238,13 @@ function PayForm({
                 value={amount2}
                 onChange={(e) => setAmount2(e.target.value)}
               />
-            </Label>
+            </Field>
           )}
         </div>
       )}
 
       {kind === 'irregular' && (
-        <p className="text-sm text-slate-600">
+        <p className="text-xs sb-muted">
           Для подработок даты не нужны. Когда получите деньги, запишите их как доход в разделе
           «Расходы и доходы».
         </p>
@@ -254,7 +252,7 @@ function PayForm({
 
       {error && <ErrorBox text={error} />}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={save.isPending} className={btnPrimary}>
           {save.isPending ? 'Сохраняем…' : 'Сохранить'}
         </button>
@@ -292,22 +290,17 @@ export default function PaySettings({ spaceId }: { spaceId: string }) {
   const todayKey = today()
 
   return (
-    <div className={`${card} space-y-4`}>
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">💼 Зарплата и график доходов</h2>
-        <p className="mt-1 text-base text-slate-600">
-          Укажите, когда вам платят, и эти дни отметятся в календаре. Это видите только вы.
-        </p>
-      </div>
+    <section data-section="calendar" className={`${card} space-y-3`}>
+      <CardHead
+        icon="briefcase"
+        title="Зарплата и график доходов"
+        hint="Эти дни отметятся в календаре. Видите только вы."
+      />
 
-      {isLoading && <p className="text-base text-slate-600">Загрузка…</p>}
+      {isLoading && <p className="text-sm sb-muted">Загрузка…</p>}
       {error && <ErrorBox text={`Ошибка: ${(error as Error).message}`} />}
 
-      {!isLoading && schedules.length === 0 && editing !== 'new' && (
-        <p className="text-base text-slate-700">Пока ничего не настроено.</p>
-      )}
-
-      <ul className="space-y-3">
+      <ul className="space-y-2">
         {schedules.map((s) => {
           if (editing === s.id) {
             return (
@@ -323,29 +316,42 @@ export default function PaySettings({ spaceId }: { spaceId: string }) {
           }
           const next = nextPayDate([s], todayKey)
           return (
-            <li key={s.id} className="rounded-2xl border-2 border-slate-200 p-4">
-              <p className="text-lg font-semibold text-slate-900">{s.title}</p>
-              <p className="text-base text-slate-700">{describeSchedule(s)}</p>
-              {s.kind !== 'irregular' && (s.amount != null || s.amount_2 != null) && (
-                <p className="text-base text-slate-700">
-                  {s.amount != null && formatMoney(Number(s.amount))}
-                  {s.kind === 'twice_monthly' &&
-                    s.amount_2 != null &&
-                    ` и ${formatMoney(Number(s.amount_2))}`}
-                </p>
-              )}
-              {s.kind !== 'irregular' && (
-                <p className="mt-1 text-base font-medium text-indigo-700">
-                  {next
-                    ? `Ближайшая: ${formatDate(next.date)} (${daysUntilText(daysBetween(todayKey, next.date))})`
-                    : 'Ближайшая дата не найдена'}
-                </p>
-              )}
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
-                <button onClick={() => setEditing(s.id)} className={btnGhost}>
+            <li key={s.id} className="sb-row space-y-2">
+              <div className="flex items-start gap-3">
+                <span className="sb-chip sb-chip-sm">
+                  <Icon name="briefcase" className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{s.title}</p>
+                  <p className="text-sm sb-muted">{describeSchedule(s)}</p>
+                  {s.kind !== 'irregular' && (s.amount != null || s.amount_2 != null) && (
+                    <p className="text-sm font-bold text-emerald-600">
+                      {s.amount != null && formatMoney(Number(s.amount))}
+                      {s.kind === 'twice_monthly' &&
+                        s.amount_2 != null &&
+                        ` и ${formatMoney(Number(s.amount_2))}`}
+                    </p>
+                  )}
+                  {s.kind !== 'irregular' && (
+                    <p className="sb-ink-accent mt-0.5 text-sm font-semibold">
+                      {next
+                        ? `Ближайшая: ${formatDate(next.date)} (${daysUntilText(daysBetween(todayKey, next.date))})`
+                        : 'Ближайшая дата не найдена'}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => setEditing(s.id)} className={btnSmall}>
+                  <Icon name="pencil" className="h-4 w-4" />
                   Изменить
                 </button>
-                <button onClick={() => handleDelete(s)} className={btnGhost}>
+                <button
+                  onClick={() => handleDelete(s)}
+                  className={btnSmall}
+                  style={{ color: '#e11d48' }}
+                >
+                  <Icon name="trash" className="h-4 w-4" />
                   Удалить
                 </button>
               </div>
@@ -357,10 +363,15 @@ export default function PaySettings({ spaceId }: { spaceId: string }) {
       {editing === 'new' ? (
         <PayForm spaceId={spaceId} initial={null} onDone={() => setEditing(null)} />
       ) : (
-        <button onClick={() => setEditing('new')} className={`${btnPrimary} w-full sm:w-auto`}>
-          + Добавить выплату
+        <button
+          type="button"
+          onClick={() => setEditing('new')}
+          className={`${emptyBox} flex w-full items-center justify-center gap-1.5`}
+        >
+          <Icon name="plus" className="h-4 w-4" />
+          {schedules.length === 0 && !isLoading ? 'Добавить первую выплату' : 'Добавить выплату'}
         </button>
       )}
-    </div>
+    </section>
   )
 }

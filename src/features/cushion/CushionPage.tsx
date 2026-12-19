@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../auth/useAuth'
 import { useSpace } from '../spaces/useSpace'
-import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
+import { btnGhost, btnPrimary, btnSmall, card, emptyBox, inputClass } from '../../components/ui'
+import { Field } from '../../components/Modal'
+import Icon from '../../components/Icon'
+import { PageTitle, CardHead, Tile } from '../../components/blocks'
 import { formatMoney } from '../../lib/format'
 
 type WalletRow = {
@@ -307,16 +310,16 @@ export default function CushionPage() {
   })
 
   // ---------- расчёт ----------
-  if (!space) return <p className="text-slate-600">Загрузка…</p>
+  if (!space) return <p className="text-sm sb-muted">Загрузка…</p>
 
   const loading =
     walletsQ.isLoading || statsQ.isLoading || debtsQ.isLoading || payQ.isLoading
 
   const stats = statsQ.data ?? { expense: 0, income: 0, dataDays: 0 }
   const debts = debtsQ.data ?? { count: 0, monthly: 0 }
-  const window = Math.max(30, Math.min(90, stats.dataDays))
-  const ordinaryMonthly = (stats.expense * 30) / window
-  const recordedIncomeMonthly = (stats.income * 30) / window
+  const windowDays = Math.max(30, Math.min(90, stats.dataDays))
+  const ordinaryMonthly = (stats.expense * 30) / windowDays
+  const recordedIncomeMonthly = (stats.income * 30) / windowDays
   const autoExpenses = ordinaryMonthly + debts.monthly
 
   const manualExp = Number(settingsQ.data?.monthly_expenses ?? 0)
@@ -372,95 +375,136 @@ export default function CushionPage() {
     setShowTop(true)
   }
 
-  if (loading) return <p className="text-slate-600">Считаем…</p>
+  if (loading) return <p className="text-sm sb-muted">Считаем…</p>
+
+  const coverageText =
+    base > 0
+      ? coverage < 0.1
+        ? 'меньше недели'
+        : `${coverage.toFixed(1).replace('.', ',')} мес.`
+      : '—'
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">🛟 Подушка безопасности</h1>
-        <p className="mt-1 text-slate-600">
-          Запас денег на трудные времена: потеря работы, болезнь, срочный ремонт.
-        </p>
-      </div>
+    <div className="space-y-4" data-section="cushion">
+      <PageTitle
+        title="Подушка безопасности"
+        hint="Запас денег на трудные времена: потеря работы, болезнь, срочный ремонт."
+      />
 
       {message && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700">
-          ⚠️ {message}
+        <div role="alert" className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">
+          {message}
+        </div>
+      )}
+
+      {cushionWallets.length > 0 && (
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          <Tile icon="shield" value={formatMoney(current)} label="Накоплено" color="mint" />
+          <Tile
+            icon="target"
+            value={base > 0 ? formatMoney(Math.round(target)) : '—'}
+            label={`Цель (${months} ${plural(months, 'месяц', 'месяца', 'месяцев')})`}
+            color="lavender"
+          />
+          <Tile icon="clock" value={coverageText} label="Хватит на" color="cream" />
+          <Tile
+            icon="wallet"
+            value={base > 0 ? formatMoney(Math.round(gap)) : '—'}
+            label="Осталось собрать"
+            color="pink"
+          />
         </div>
       )}
 
       {/* Нет счёта подушки */}
       {cushionWallets.length === 0 && (
-        <div className={`${card} space-y-4 p-5`}>
-          <h2 className="text-lg font-semibold text-slate-800">С чего начать</h2>
-          <p className="text-slate-700">
-            Подушке нужен отдельный счёт. Создайте новый или выберите из уже существующих.
+        <section data-section="cushion" className={`${card} space-y-3`}>
+          <CardHead icon="shield" title="С чего начать" />
+          <p className="text-sm">
+            Подушке нужен отдельный счёт. Создайте новый или отметьте один из существующих внизу
+            страницы.
           </p>
           <button
             type="button"
-            className={btnPrimary}
+            className={`${emptyBox} flex w-full items-center justify-center gap-1.5`}
             disabled={createCushion.isPending}
             onClick={() => createCushion.mutate()}
           >
-            + Создать счёт «Подушка безопасности»
+            <Icon name="plus" className="h-4 w-4" />
+            Создать счёт «Подушка безопасности»
           </button>
-        </div>
+        </section>
       )}
 
       {/* Накоплено и цель */}
       {cushionWallets.length > 0 && (
-        <div className={`${card} space-y-3 p-5`}>
-          <h2 className="text-lg font-semibold text-slate-800">Сколько уже накоплено</h2>
-          <div className="flex flex-wrap items-baseline gap-x-3">
-            <span className="text-3xl font-bold text-slate-800">{formatMoney(current)}</span>
-            {base > 0 && (
-              <span className="text-slate-600">из {formatMoney(Math.round(target))}</span>
-            )}
-          </div>
+        <section data-section="cushion" className={`${card} space-y-3`}>
+          <CardHead
+            icon="shield"
+            title="Сколько уже накоплено"
+            hint={base > 0 ? `из ${formatMoney(Math.round(target))}` : undefined}
+            action={
+              base > 0 ? (
+                <span className="sb-ink-accent font-serif text-2xl font-bold">
+                  {Math.round(percent)}%
+                </span>
+              ) : undefined
+            }
+          />
+          <p className="font-serif text-3xl font-bold">{formatMoney(current)}</p>
           {base > 0 && (
             <>
-              <div className="h-4 w-full overflow-hidden rounded-full bg-slate-200">
+              <div
+                className="h-3 w-full overflow-hidden rounded-full"
+                style={{ background: 'var(--soft-2)' }}
+              >
                 <div
-                  className="h-full rounded-full bg-indigo-600"
-                  style={{ width: `${percent}%` }}
+                  className="h-full rounded-full"
+                  style={{ width: `${percent}%`, background: 'var(--accent)' }}
                 />
               </div>
-              <p className="text-slate-700">
-                Сейчас этого хватит примерно на{' '}
-                <b>{coverage < 0.1 ? 'меньше недели' : `${coverage.toFixed(1).replace('.', ',')} мес.`}</b>{' '}
-                обычной жизни. Цель: <b>{months} {plural(months, 'месяц', 'месяца', 'месяцев')}</b>.
+              <p className="text-sm">
+                Сейчас этого хватит примерно на <b>{coverageText}</b> обычной жизни. Цель:{' '}
+                <b>
+                  {months} {plural(months, 'месяц', 'месяца', 'месяцев')}
+                </b>
+                .
               </p>
               {gap === 0 && (
-                <p className="rounded-xl bg-emerald-50 px-4 py-3 font-medium text-emerald-800">
-                  🎉 Подушка собрана! Теперь можно просто поддерживать её.
+                <p
+                  className="sb-ink-accent inline-flex items-center gap-1.5 rounded-2xl p-3 text-sm font-bold"
+                  style={{ background: 'var(--soft)' }}
+                >
+                  <Icon name="check" className="h-4 w-4" strokeWidth={3} />
+                  Подушка собрана! Теперь можно просто поддерживать её.
                 </p>
               )}
             </>
           )}
-        </div>
+        </section>
       )}
 
       {/* Сколько откладывать */}
       {cushionWallets.length > 0 && gap > 0 && (
-        <div className={`${card} space-y-4 p-5`}>
-          <h2 className="text-lg font-semibold text-slate-800">Сколько откладывать в месяц</h2>
+        <section data-section="cushion" className={`${card} space-y-3`}>
+          <CardHead icon="calendar" title="Сколько откладывать в месяц" />
 
           {base <= 0 && (
-            <p className="text-slate-700">
+            <p className="text-sm">
               Пока мало данных о расходах. Записывайте траты в разделе «Расходы и доходы» или
               укажите свою сумму расходов в настройках ниже.
             </p>
           )}
 
           {base > 0 && income <= 0 && (
-            <p className="text-slate-700">
+            <p className="text-sm">
               Мы не знаем ваш доход. Укажите сумму зарплаты в Календаре (внизу, «Зарплата и график
               доходов») или записывайте доходы, и мы подскажем сумму.
             </p>
           )}
 
           {base > 0 && income > 0 && free <= 0 && (
-            <p className="text-slate-700">
+            <p className="text-sm">
               Сейчас расходы не меньше доходов, поэтому откладывать трудно. Начните с малого: даже
               300–500 ₽ в месяц уже создают запас. Когда появятся лишние деньги, подушка начнёт
               расти быстрее.
@@ -469,11 +513,11 @@ export default function CushionPage() {
 
           {options.length > 0 && (
             <>
-              <p className="text-slate-700">
-                После обязательных расходов у вас остаётся около <b>{formatMoney(Math.round(free))}</b> в
-                месяц. Выберите, сколько из них отложить:
+              <p className="text-sm">
+                После обязательных расходов у вас остаётся около{' '}
+                <b>{formatMoney(Math.round(free))}</b> в месяц. Выберите, сколько из них отложить:
               </p>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-2.5 sm:grid-cols-3">
                 {options.map((o) => {
                   const need = Math.ceil(gap / o.amount)
                   const perPay =
@@ -483,28 +527,29 @@ export default function CushionPage() {
                   return (
                     <div
                       key={o.label}
-                      className={`rounded-2xl border-2 p-4 ${
-                        o.label === 'Рекомендуем'
-                          ? 'border-indigo-500 bg-indigo-50'
-                          : 'border-slate-200 bg-white'
-                      }`}
+                      className="rounded-2xl p-3"
+                      style={{
+                        background: 'var(--soft)',
+                        boxShadow:
+                          o.label === 'Рекомендуем' ? '0 0 0 2px var(--accent)' : undefined,
+                      }}
                     >
-                      <p className="font-semibold text-slate-800">{o.label}</p>
-                      <p className="mt-1 text-2xl font-bold text-slate-800">
+                      <p className="text-sm font-bold">{o.label}</p>
+                      <p className="mt-1 font-serif text-2xl font-bold">
                         {formatMoney(o.amount)}
                       </p>
-                      <p className="text-sm text-slate-600">в месяц</p>
+                      <p className="text-xs sb-muted">в месяц</p>
                       {perPay > 0 && (
-                        <p className="mt-1 text-sm text-slate-600">
+                        <p className="mt-1 text-xs sb-muted">
                           примерно {formatMoney(perPay)} с каждой зарплаты
                         </p>
                       )}
-                      <p className="mt-2 text-sm text-slate-700">
+                      <p className="mt-2 text-sm">
                         Подушка соберётся за <b>{monthsText(need)}</b>
                       </p>
                       <button
                         type="button"
-                        className={`${btnGhost} mt-3 w-full`}
+                        className={`${btnSmall} mt-3 w-full justify-center`}
                         onClick={() => openTop(o.amount)}
                       >
                         Положить эту сумму
@@ -517,36 +562,43 @@ export default function CushionPage() {
           )}
 
           {stats.dataDays < 30 && (
-            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
               Записей о тратах пока меньше месяца, поэтому расчёт приблизительный. Чем дольше вы
               ведёте записи, тем он точнее.
             </p>
           )}
-        </div>
+        </section>
       )}
 
       {/* Пополнение */}
       {cushionWallets.length > 0 && (
-        <div className={`${card} space-y-3 p-5`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-slate-800">Пополнить подушку</h2>
-            {!showTop && (
-              <button type="button" className={btnPrimary} onClick={() => openTop()}>
-                + Положить деньги
-              </button>
-            )}
-          </div>
+        <section data-section="cushion" className={`${card} space-y-3`}>
+          <CardHead
+            icon="plus"
+            title="Пополнить подушку"
+            action={
+              !showTop ? (
+                <button
+                  type="button"
+                  className={`${btnPrimary} sb-btn-sm`}
+                  onClick={() => openTop()}
+                >
+                  <Icon name="plus" className="h-4 w-4" />
+                  Положить
+                </button>
+              ) : undefined
+            }
+          />
 
           {showTop && (
             <div className="space-y-3">
               {otherWallets.length === 0 ? (
-                <p className="text-slate-700">
+                <p className="text-sm">
                   Нет другого счёта, откуда можно перевести. Сначала добавьте его в «Мои деньги».
                 </p>
               ) : (
                 <>
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-slate-700">Сумма, ₽</span>
+                  <Field label="Сумма, ₽">
                     <input
                       className={inputClass}
                       inputMode="decimal"
@@ -554,9 +606,8 @@ export default function CushionPage() {
                       onChange={(e) => setTopAmount(e.target.value)}
                       placeholder="Например, 3000"
                     />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-slate-700">Откуда взять</span>
+                  </Field>
+                  <Field label="Откуда взять">
                     <select
                       className={inputClass}
                       value={fromId}
@@ -568,10 +619,9 @@ export default function CushionPage() {
                         </option>
                       ))}
                     </select>
-                  </label>
+                  </Field>
                   {cushionWallets.length > 1 && (
-                    <label className="block">
-                      <span className="mb-1 block font-medium text-slate-700">Куда положить</span>
+                    <Field label="Куда положить">
                       <select
                         className={inputClass}
                         value={toId}
@@ -583,17 +633,16 @@ export default function CushionPage() {
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </Field>
                   )}
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-slate-700">Дата</span>
+                  <Field label="Дата">
                     <input
                       type="date"
                       className={inputClass}
                       value={topDate}
                       onChange={(e) => setTopDate(e.target.value)}
                     />
-                  </label>
+                  </Field>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -611,65 +660,66 @@ export default function CushionPage() {
               )}
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {/* Как посчитали */}
-      <div className={`${card} space-y-2 p-5`}>
-        <h2 className="text-lg font-semibold text-slate-800">Как мы посчитали</h2>
-        {useManual ? (
-          <Line label="Ваши расходы в месяц (вы указали сами)" value={formatMoney(Math.round(base))} />
-        ) : (
-          <>
+      <section data-section="cushion" className={`${card} space-y-2`}>
+        <CardHead icon="calculator" title="Как мы посчитали" />
+        <div>
+          {useManual ? (
             <Line
-              label="Обычные траты в месяц (в среднем)"
-              value={formatMoney(Math.round(ordinaryMonthly))}
+              label="Ваши расходы в месяц (вы указали сами)"
+              value={formatMoney(Math.round(base))}
             />
-            <Line
-              label="Платежи по кредитам и долгам"
-              value={formatMoney(Math.round(debts.monthly))}
-            />
-            <Line label="Итого нужно в месяц" value={formatMoney(Math.round(base))} bold />
-          </>
-        )}
-        <Line
-          label={
-            fromSchedule
-              ? 'Доход в месяц (по графику зарплаты)'
-              : 'Доход в месяц (по записанным доходам)'
-          }
-          value={formatMoney(Math.round(income))}
-        />
-        <Line label="Остаётся после расходов" value={formatMoney(Math.round(free))} bold />
-        <Line
-          label={`Цель подушки (${months} ${plural(months, 'месяц', 'месяца', 'месяцев')})`}
-          value={formatMoney(Math.round(target))}
-          bold
-        />
+          ) : (
+            <>
+              <Line
+                label="Обычные траты в месяц (в среднем)"
+                value={formatMoney(Math.round(ordinaryMonthly))}
+              />
+              <Line
+                label="Платежи по кредитам и долгам"
+                value={formatMoney(Math.round(debts.monthly))}
+              />
+              <Line label="Итого нужно в месяц" value={formatMoney(Math.round(base))} bold />
+            </>
+          )}
+          <Line
+            label={
+              fromSchedule
+                ? 'Доход в месяц (по графику зарплаты)'
+                : 'Доход в месяц (по записанным доходам)'
+            }
+            value={formatMoney(Math.round(income))}
+          />
+          <Line label="Остаётся после расходов" value={formatMoney(Math.round(free))} bold />
+          <Line
+            label={`Цель подушки (${months} ${plural(months, 'месяц', 'месяца', 'месяцев')})`}
+            value={formatMoney(Math.round(target))}
+            bold
+          />
+        </div>
         {debts.count > 0 && (
-          <p className="pt-1 text-sm text-slate-600">
+          <p className="text-xs sb-muted">
             Из-за кредитов мы советуем запас побольше: 6 месяцев вместо 3.
           </p>
         )}
-      </div>
+      </section>
 
       {/* Настройки */}
-      <div className={`${card} space-y-4 p-5`}>
-        <h2 className="text-lg font-semibold text-slate-800">Настроить расчёт</h2>
+      <section data-section="cushion" className={`${card} space-y-4`}>
+        <CardHead icon="target" title="Настроить расчёт" />
 
         <div>
-          <p className="mb-2 font-medium text-slate-700">На сколько месяцев нужна подушка</p>
+          <p className="mb-1.5 text-sm font-semibold">На сколько месяцев нужна подушка</p>
           <div className="flex flex-wrap gap-2">
             {[null, 3, 6, 9, 12].map((m) => (
               <button
                 key={String(m)}
                 type="button"
                 onClick={() => setMonthsSel(m)}
-                className={`rounded-xl border-2 px-4 py-2 font-medium ${
-                  monthsSel === m
-                    ? 'border-indigo-600 bg-indigo-600 text-white'
-                    : 'border-slate-300 bg-white text-slate-700'
-                }`}
+                className={monthsSel === m ? `${btnPrimary} sb-btn-sm` : btnSmall}
               >
                 {m === null ? `Само (${defaultMonths})` : m}
               </button>
@@ -677,10 +727,7 @@ export default function CushionPage() {
           </div>
         </div>
 
-        <label className="block">
-          <span className="mb-1 block font-medium text-slate-700">
-            Свои расходы в месяц, ₽ (необязательно)
-          </span>
+        <Field label="Свои расходы в месяц, ₽ (необязательно)">
           <input
             className={inputClass}
             inputMode="decimal"
@@ -688,10 +735,10 @@ export default function CushionPage() {
             onChange={(e) => setExpInput(e.target.value)}
             placeholder="Оставьте пустым, чтобы считать автоматически"
           />
-          <span className="mt-1 block text-sm text-slate-500">
+          <span className="mt-1 block text-xs sb-muted">
             Вместе с кредитами: сколько вам нужно на жизнь в месяц. Подойдёт, пока записей мало.
           </span>
-        </label>
+        </Field>
 
         <button
           type="button"
@@ -701,39 +748,33 @@ export default function CushionPage() {
         >
           {saveSettings.isPending ? 'Сохраняем…' : 'Сохранить настройки'}
         </button>
-      </div>
+      </section>
 
       {/* Какие счета считаются подушкой */}
       {wallets.length > 0 && (
-        <div className={`${card} space-y-3 p-5`}>
-          <h2 className="text-lg font-semibold text-slate-800">Какие счета — это подушка</h2>
-          <p className="text-slate-600">
-            Деньги на отмеченных счетах считаются подушкой. Не отмечайте счета, которые вы
-            тратите каждый день.
-          </p>
+        <section data-section="cushion" className={`${card} space-y-3`}>
+          <CardHead
+            icon="wallet"
+            title="Какие счета — это подушка"
+            hint="Не отмечайте счета, которые тратите каждый день"
+          />
           <ul className="space-y-2">
             {wallets.map((w) => (
-              <li
-                key={w.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3"
-              >
-                <span className="font-medium text-slate-800">{w.name}</span>
+              <li key={w.id} className="sb-row flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate font-semibold">{w.name}</span>
                 <button
                   type="button"
                   disabled={toggleCushion.isPending}
                   onClick={() => toggleCushion.mutate(w)}
-                  className={`rounded-xl border-2 px-3 py-1.5 text-sm font-medium ${
-                    w.is_cushion
-                      ? 'border-indigo-600 bg-indigo-600 text-white'
-                      : 'border-slate-300 bg-white text-slate-700'
-                  }`}
+                  className={`shrink-0 ${w.is_cushion ? `${btnPrimary} sb-btn-sm` : btnSmall}`}
                 >
-                  {w.is_cushion ? '✓ Это подушка' : 'Сделать подушкой'}
+                  {w.is_cushion && <Icon name="check" className="h-4 w-4" strokeWidth={3} />}
+                  {w.is_cushion ? 'Это подушка' : 'Сделать подушкой'}
                 </button>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
     </div>
   )
@@ -741,9 +782,12 @@ export default function CushionPage() {
 
 function Line({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-slate-100 py-1.5 last:border-0">
-      <span className="text-slate-700">{label}</span>
-      <span className={bold ? 'font-bold text-slate-800' : 'text-slate-800'}>{value}</span>
+    <div
+      className="flex items-baseline justify-between gap-3 border-b py-2 text-sm last:border-0"
+      style={{ borderColor: 'var(--line)' }}
+    >
+      <span className="sb-muted">{label}</span>
+      <span className={bold ? 'font-bold' : 'font-semibold'}>{value}</span>
     </div>
   )
 }

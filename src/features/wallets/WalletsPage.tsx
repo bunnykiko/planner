@@ -7,31 +7,28 @@ import { WALLET_COLORS, getWalletColor } from './walletColors'
 import WalletCard from './WalletCard'
 import MoneyTabs from './MoneyTabs'
 import { Field } from '../../components/Modal'
+import Icon from '../../components/Icon'
+import { PageTitle, CardHead, Tile } from '../../components/blocks'
 import { formatMoney, parseAmount } from '../../lib/format'
-import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
-
+import { btnGhost, btnPrimary, btnSmall, card, emptyBox, inputClass } from '../../components/ui'
 
 const LABEL_PRESETS = ['Дебетовая', 'Кредитная', 'Накопительная', 'Наличные']
 
-
 /* ---------- Форма: создать или изменить кошелёк ---------- */
-
 
 function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void }) {
   const { space } = useSpace()
   const qc = useQueryClient()
   const editing = !!wallet
 
-
   const [name, setName] = useState(wallet?.name ?? '')
   const [type, setType] = useState<WalletType>(wallet?.type ?? 'card')
-  const [color, setColor] = useState(wallet?.color ?? 'terracotta')
+  const [color, setColor] = useState(wallet?.color ?? 'green')
   const [label, setLabel] = useState(wallet?.card_label ?? '')
   const [last4, setLast4] = useState(wallet?.card_last4 ?? '')
   const [initial, setInitial] = useState('')
   const [cushion, setCushion] = useState(wallet?.is_cushion ?? false)
   const [error, setError] = useState('')
-
 
   const save = useMutation({
     mutationFn: async () => {
@@ -61,7 +58,6 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
     onError: (e) => setError(e.message),
   })
 
-
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
@@ -80,33 +76,29 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
     save.mutate()
   }
 
-
   const previewBalance = wallet
     ? wallet.balance
     : Number.isFinite(parseAmount(initial || '0'))
       ? parseAmount(initial || '0')
       : 0
 
-
   return (
-    <form onSubmit={handleSubmit} className={`${card} space-y-4`}>
-      <h2 className="text-xl font-bold text-slate-900">
-        {editing ? 'Изменить кошелёк' : 'Новый кошелёк'}
-      </h2>
+    <form onSubmit={handleSubmit} data-section="money" className={`${card} space-y-4`}>
+      <CardHead icon="wallet" title={editing ? 'Изменить кошелёк' : 'Новый кошелёк'} />
 
-
-      <WalletCard
-        wallet={{
-          name: name.trim() || 'Название кошелька',
-          type,
-          color,
-          card_label: label.trim() || null,
-          card_last4: last4.length === 4 ? last4 : null,
-          is_cushion: cushion,
-          balance: previewBalance,
-        }}
-      />
-
+      <div className="mx-auto max-w-sm">
+        <WalletCard
+          wallet={{
+            name: name.trim() || 'Название кошелька',
+            type,
+            color,
+            card_label: label.trim() || null,
+            card_last4: last4.length === 4 ? last4 : null,
+            is_cushion: cushion,
+            balance: previewBalance,
+          }}
+        />
+      </div>
 
       <Field label="Название">
         <input
@@ -116,7 +108,6 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
           onChange={(e) => setName(e.target.value)}
         />
       </Field>
-
 
       <Field label="Что это">
         <select
@@ -132,12 +123,9 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
         </select>
       </Field>
 
-
       <div>
-        <p className="mb-1 text-base font-medium text-slate-800">
-          Цвет карточки: {getWalletColor(color).name}
-        </p>
-        <div className="flex flex-wrap gap-3">
+        <p className="mb-1.5 text-sm font-semibold">Цвет карточки: {getWalletColor(color).name}</p>
+        <div className="flex flex-wrap gap-2.5">
           {WALLET_COLORS.map((c) => (
             <button
               key={c.key}
@@ -145,31 +133,28 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
               aria-label={c.name}
               aria-pressed={color === c.key}
               onClick={() => setColor(c.key)}
-              className={`flex h-12 w-12 items-center justify-center rounded-full text-xl font-bold text-white ${
-                color === c.key ? 'ring-4 ring-slate-900 ring-offset-2' : ''
-              }`}
-              style={{ background: `linear-gradient(135deg, ${c.from}, ${c.to})` }}
+              className="flex h-10 w-10 items-center justify-center rounded-full text-white"
+              style={{
+                background: `linear-gradient(135deg, ${c.from}, ${c.to})`,
+                boxShadow:
+                  color === c.key ? '0 0 0 2px var(--surface), 0 0 0 4px var(--ink)' : undefined,
+              }}
             >
-              {color === c.key ? '✓' : ''}
+              {color === c.key && <Icon name="check" className="h-4 w-4" strokeWidth={3} />}
             </button>
           ))}
         </div>
       </div>
 
-
       <div>
-        <p className="mb-1 text-base font-medium text-slate-800">Подпись на карточке</p>
+        <p className="mb-1.5 text-sm font-semibold">Подпись на карточке</p>
         <div className="mb-2 flex flex-wrap gap-2">
           {LABEL_PRESETS.map((p) => (
             <button
               key={p}
               type="button"
               onClick={() => setLabel(p)}
-              className={`min-h-11 rounded-full border-2 px-4 text-base font-medium ${
-                label === p
-                  ? 'border-indigo-600 bg-indigo-600 text-white'
-                  : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
-              }`}
+              className={label === p ? `${btnPrimary} sb-btn-sm` : btnSmall}
             >
               {p}
             </button>
@@ -184,7 +169,6 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
         />
       </div>
 
-
       <Field label="Последние 4 цифры карты (необязательно)">
         <input
           className={inputClass}
@@ -195,7 +179,6 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
           onChange={(e) => setLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
         />
       </Field>
-
 
       {!editing && (
         <Field label="Сколько денег сейчас, ₽">
@@ -209,20 +192,18 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
         </Field>
       )}
 
-
-      <label className="flex min-h-12 items-center gap-3 text-base font-medium text-slate-800">
+      <label className="sb-row flex min-h-12 items-center gap-3 text-sm font-semibold">
         <input
           type="checkbox"
-          className="h-6 w-6 shrink-0 accent-indigo-600"
+          className="h-5 w-5 shrink-0"
+          style={{ accentColor: 'var(--accent)' }}
           checked={cushion}
           onChange={(e) => setCushion(e.target.checked)}
         />
         Входит в финансовую подушку безопасности
       </label>
 
-
-      {error && <p className="text-base font-medium text-red-600">{error}</p>}
-
+      {error && <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={save.isPending} className={btnPrimary}>
@@ -236,19 +217,15 @@ function WalletForm({ wallet, onDone }: { wallet?: Wallet; onDone: () => void })
   )
 }
 
-
 /* ---------- Страница ---------- */
-
 
 export default function WalletsPage() {
   const { space } = useSpace()
   const qc = useQueryClient()
   const { data: wallets = [], isLoading, error } = useWallets(space.id)
 
-
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-
 
   const archive = useMutation({
     mutationFn: async (id: string) => {
@@ -259,97 +236,112 @@ export default function WalletsPage() {
     onError: (e) => alert('Ошибка: ' + e.message),
   })
 
-
   function handleArchive(id: string, walletName: string) {
     if (confirm(`Убрать кошелёк «${walletName}»? Его операции сохранятся.`)) {
       archive.mutate(id)
     }
   }
 
+  function startAdding() {
+    setEditingId(null)
+    setAdding(true)
+  }
 
   const active = wallets.filter((w) => !w.archived)
   const total = active.reduce((sum, w) => sum + w.balance, 0)
-
+  const cushionSum = active.filter((w) => w.is_cushion).reduce((s, w) => s + w.balance, 0)
+  const savingsSum = active.filter((w) => w.type === 'savings').reduce((s, w) => s + w.balance, 0)
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-section="money">
+      <PageTitle
+        title="Мои деньги"
+        hint={`${space.type === 'shared' ? 'Общий бюджет' : 'Личный бюджет'} · ${space.name}`}
+      />
+
       <MoneyTabs />
 
-
-      <div className={card}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-base text-slate-700">
-              Всего денег · {space.type === 'shared' ? '👥' : '👤'} {space.name}
-            </p>
-            <p className="text-3xl font-bold text-slate-900">{formatMoney(total)}</p>
-          </div>
-          {!adding && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingId(null)
-                setAdding(true)
-              }}
-              className={`${btnPrimary} shrink-0`}
-            >
-              + Добавить
-            </button>
-          )}
-        </div>
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Tile icon="wallet" value={formatMoney(total)} label="Всего денег" color="mint" />
+        <Tile icon="bank" value={String(active.length)} label="Кошельков и карт" color="cream" />
+        <Tile icon="shield" value={formatMoney(cushionSum)} label="В подушке" color="lavender" />
+        <Tile icon="target" value={formatMoney(savingsSum)} label="На накопительных" color="pink" />
       </div>
-
 
       {adding && <WalletForm onDone={() => setAdding(false)} />}
 
-
-      {isLoading && <p className="text-base text-slate-700">Загрузка…</p>}
-      {error && <p className="text-base text-red-600">Ошибка: {error.message}</p>}
-
-
-      {!isLoading && active.length === 0 && !adding && (
-        <div className={`${card} text-center`}>
-          <p className="text-lg font-semibold text-slate-900">Пока нет ни одного кошелька</p>
-          <p className="mt-1 text-base text-slate-700">
-            Добавьте карту, накопительный счёт или наличные.
-          </p>
-        </div>
+      {isLoading && <p className="text-sm sb-muted">Загрузка…</p>}
+      {error && (
+        <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">
+          Ошибка: {error.message}
+        </p>
       )}
 
+      {!isLoading && (
+        <section data-section="money" className={`${card} space-y-3`}>
+          <CardHead
+            icon="wallet"
+            title="Кошельки и карты"
+            hint="Нажмите на карточку — она наклонится"
+            action={
+              !adding ? (
+                <button type="button" onClick={startAdding} className={`${btnPrimary} sb-btn-sm`}>
+                  <Icon name="plus" className="h-4 w-4" />
+                  Добавить
+                </button>
+              ) : undefined
+            }
+          />
 
-      <div className="grid gap-6 sm:grid-cols-2">
-        {active.map((w) =>
-          editingId === w.id ? (
-            <div key={w.id} className="sm:col-span-2">
-              <WalletForm wallet={w} onDone={() => setEditingId(null)} />
-            </div>
-          ) : (
-            <div key={w.id} className="space-y-2">
-              <WalletCard wallet={w} />
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className={btnGhost}
-                  onClick={() => {
-                    setAdding(false)
-                    setEditingId(w.id)
-                  }}
-                >
-                  ✎ Изменить
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleArchive(w.id, w.name)}
-                  disabled={archive.isPending}
-                  className="min-h-12 rounded-xl px-3 text-base font-medium text-red-600 hover:underline disabled:opacity-60 lg:min-h-11"
-                >
-                  Убрать
-                </button>
-              </div>
-            </div>
-          ),
-        )}
-      </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {active.map((w) =>
+              editingId === w.id ? (
+                <div key={w.id} className="sm:col-span-2">
+                  <WalletForm wallet={w} onDone={() => setEditingId(null)} />
+                </div>
+              ) : (
+                <div key={w.id} className="space-y-2">
+                  <WalletCard wallet={w} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className={btnSmall}
+                      onClick={() => {
+                        setAdding(false)
+                        setEditingId(w.id)
+                      }}
+                    >
+                      <Icon name="pencil" className="h-4 w-4" />
+                      Изменить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleArchive(w.id, w.name)}
+                      disabled={archive.isPending}
+                      className={`${btnSmall} disabled:opacity-60`}
+                      style={{ color: '#e11d48' }}
+                    >
+                      <Icon name="trash" className="h-4 w-4" />
+                      Убрать
+                    </button>
+                  </div>
+                </div>
+              ),
+            )}
+
+            {!adding && (
+              <button
+                type="button"
+                onClick={startAdding}
+                className={`${emptyBox} flex min-h-32 w-full items-center justify-center gap-1.5`}
+              >
+                <Icon name="plus" className="h-4 w-4" />
+                {active.length === 0 ? 'Добавьте карту, счёт или наличные' : 'Новый кошелёк'}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

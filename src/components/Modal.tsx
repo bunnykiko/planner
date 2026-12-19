@@ -1,5 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
-import { btnGhost } from './ui'
+import { btnSmall } from './ui'
+import Icon from './Icon'
+
 
 export function Modal({
   title,
@@ -18,6 +20,7 @@ export function Modal({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+
   return (
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center"
@@ -31,11 +34,14 @@ export function Modal({
         className="absolute inset-0 bg-black/40"
         onClick={onClose}
       />
-      <div className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-4 pb-8 shadow-xl sm:max-w-lg sm:rounded-3xl sm:p-6">
+      <div
+        className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-[28px] p-4 pb-8 shadow-xl sm:max-w-lg sm:rounded-[28px] sm:p-6"
+        style={{ background: 'var(--surface)', color: 'var(--ink)' }}
+      >
         <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-xl font-bold text-slate-900">{title}</h2>
-          <button type="button" onClick={onClose} className={btnGhost}>
-            Закрыть
+          <h2 className="font-serif text-xl font-bold">{title}</h2>
+          <button type="button" onClick={onClose} className={btnSmall} aria-label="Закрыть">
+            <Icon name="x" className="h-4 w-4" />
           </button>
         </div>
         {children}
@@ -44,10 +50,11 @@ export function Modal({
   )
 }
 
+
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-base font-medium text-slate-800">{label}</span>
+      <span className="mb-1 block text-sm font-semibold">{label}</span>
       {children}
     </label>
   )

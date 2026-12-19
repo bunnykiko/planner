@@ -7,16 +7,13 @@ import { useSpace } from '../spaces/useSpace'
 import { useSpaceMembers, type SpaceMember } from '../spaces/useSpaceMembers'
 import { useWallets, type Wallet } from '../wallets/useWallets'
 import { useGoalContributions, useGoals, type Goal, type GoalContribution } from './hooks'
+import { Field } from '../../components/Modal'
+import Icon from '../../components/Icon'
+import { PageTitle, CardHead, Tile } from '../../components/blocks'
 import { formatDate, formatMoney, parseAmount, today } from '../../lib/format'
-import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
+import { btnGhost, btnPrimary, btnSmall, card, emptyBox, inputClass } from '../../components/ui'
 
-const COLORS = [
-  'bg-indigo-500',
-  'bg-pink-500',
-  'bg-amber-500',
-  'bg-emerald-500',
-  'bg-sky-500',
-]
+const COLORS = ['bg-pink-500', 'bg-blue-500', 'bg-amber-500', 'bg-emerald-500', 'bg-violet-500']
 
 function friendlyError(message: string): string {
   if (message.includes('not enough in goal')) {
@@ -28,22 +25,11 @@ function friendlyError(message: string): string {
   return message
 }
 
-/* ---------- Подпись над полем ---------- */
-
-function Label({ text, children }: { text: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-base font-medium text-slate-800">{text}</span>
-      {children}
-    </label>
-  )
-}
-
 function ErrorBox({ text }: { text: string }) {
-  return <p className="rounded-xl bg-rose-50 p-3 text-base text-rose-700">{text}</p>
+  return <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{text}</p>
 }
 
-const hintLink = 'font-medium text-indigo-700 underline underline-offset-2'
+const panelStyle = { background: 'var(--soft)' }
 
 /* ---------- Карточка цели ---------- */
 
@@ -96,9 +82,7 @@ function GoalCard({
     id: m.user_id,
     name: m.name,
     color: COLORS[i % COLORS.length],
-    amount: contribs
-      .filter((c) => c.user_id === m.user_id)
-      .reduce((s, c) => s + c.amount, 0),
+    amount: contribs.filter((c) => c.user_id === m.user_id).reduce((s, c) => s + c.amount, 0),
   }))
 
   // сколько можно забрать: в общей цели только своё, в личной всё накопленное
@@ -247,22 +231,22 @@ function GoalCard({
     }
   }
 
-  const panel = 'mt-4 space-y-4 rounded-2xl bg-slate-50 p-4'
-  const note = 'mt-4 rounded-2xl bg-slate-50 p-4 text-base text-slate-700'
+  const panel = 'space-y-3 rounded-2xl p-3'
+  const note = 'rounded-2xl p-3 text-sm'
 
-  let formBody
+  let formBody: ReactNode
   if (shared && fromWallets.length === 0) {
     formBody = (
-      <p className={note}>
+      <p className={note} style={panelStyle}>
         Сначала добавьте кошелёк в личном пространстве: переключитесь на «Личное» вверху и
-        откройте раздел «Деньги».
+        откройте раздел «Мои деньги».
       </p>
     )
   } else if (shared && toWallets.length === 0) {
     formBody = (
-      <p className={note}>
+      <p className={note} style={panelStyle}>
         В этом общем бюджете нет кошелька.{' '}
-        <Link to="/wallets" className={hintLink}>
+        <Link to="/wallets" className="sb-link font-bold">
           Добавьте общий кошелёк
         </Link>
         .
@@ -270,10 +254,10 @@ function GoalCard({
     )
   } else if (!shared && fromWallets.length < 2) {
     formBody = (
-      <p className={note}>
+      <p className={note} style={panelStyle}>
         Чтобы откладывать на цель, нужно минимум два кошелька: откуда и куда (например, карта и
         накопительный счёт).{' '}
-        <Link to="/wallets" className={hintLink}>
+        <Link to="/wallets" className="sb-link font-bold">
           Добавить кошелёк
         </Link>
         .
@@ -281,9 +265,9 @@ function GoalCard({
     )
   } else {
     formBody = (
-      <form onSubmit={handleSubmit} className={panel}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Label text="Откуда взять деньги">
+      <form onSubmit={handleSubmit} className={panel} style={panelStyle}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Откуда взять деньги">
             <select
               className={inputClass}
               value={from}
@@ -295,8 +279,8 @@ function GoalCard({
                 </option>
               ))}
             </select>
-          </Label>
-          <Label text="Куда положить">
+          </Field>
+          <Field label="Куда положить">
             <select className={inputClass} value={to} onChange={(e) => setToId(e.target.value)}>
               {toOptions.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -304,9 +288,9 @@ function GoalCard({
                 </option>
               ))}
             </select>
-          </Label>
+          </Field>
         </div>
-        <Label text="Сумма, ₽">
+        <Field label="Сумма, ₽">
           <input
             className={inputClass}
             inputMode="decimal"
@@ -314,11 +298,11 @@ function GoalCard({
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
-        </Label>
+        </Field>
         {error && <ErrorBox text={error} />}
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={contribute.isPending} className={btnPrimary}>
-            {contribute.isPending ? 'Вносим…' : '+ Внести в цель'}
+            {contribute.isPending ? 'Вносим…' : 'Внести в цель'}
           </button>
           <button type="button" onClick={() => toggle('add')} className={btnGhost}>
             Отмена
@@ -328,10 +312,10 @@ function GoalCard({
     )
   }
 
-  let takeBody
+  let takeBody: ReactNode
   if (canTake <= 0) {
     takeBody = (
-      <p className={note}>
+      <p className={note} style={panelStyle}>
         {shared
           ? 'Вы пока ничего не вносили в эту цель, поэтому забирать нечего.'
           : 'В этой цели пока ничего нет.'}
@@ -339,9 +323,9 @@ function GoalCard({
     )
   } else if (takeFromOptions.length === 0 || fromWallets.length === 0) {
     takeBody = (
-      <p className={note}>
+      <p className={note} style={panelStyle}>
         Не хватает кошельков.{' '}
-        <Link to="/wallets" className={hintLink}>
+        <Link to="/wallets" className="sb-link font-bold">
           Добавить кошелёк
         </Link>
         .
@@ -349,17 +333,19 @@ function GoalCard({
     )
   } else if (!shared && fromWallets.length < 2) {
     takeBody = (
-      <p className={note}>Нужно минимум два кошелька: откуда забрать и куда положить.</p>
+      <p className={note} style={panelStyle}>
+        Нужно минимум два кошелька: откуда забрать и куда положить.
+      </p>
     )
   } else {
     takeBody = (
-      <form onSubmit={handleTakeSubmit} className={panel}>
-        <p className="text-base text-slate-700">
+      <form onSubmit={handleTakeSubmit} className={panel} style={panelStyle}>
+        <p className="text-sm">
           Можно забрать до <b>{formatMoney(canTake)}</b>
           {shared ? ' (столько вы вложили в эту цель).' : '.'}
         </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Label text="Откуда забрать">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Откуда забрать">
             <select
               className={inputClass}
               value={takeFrom}
@@ -371,8 +357,8 @@ function GoalCard({
                 </option>
               ))}
             </select>
-          </Label>
-          <Label text="Куда положить">
+          </Field>
+          <Field label="Куда положить">
             <select
               className={inputClass}
               value={takeTo}
@@ -384,9 +370,9 @@ function GoalCard({
                 </option>
               ))}
             </select>
-          </Label>
+          </Field>
         </div>
-        <Label text="Сумма, ₽">
+        <Field label="Сумма, ₽">
           <input
             className={inputClass}
             inputMode="decimal"
@@ -394,11 +380,11 @@ function GoalCard({
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
-        </Label>
+        </Field>
         {error && <ErrorBox text={error} />}
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={withdraw.isPending} className={btnPrimary}>
-            {withdraw.isPending ? 'Забираем…' : '− Забрать из цели'}
+            {withdraw.isPending ? 'Забираем…' : 'Забрать из цели'}
           </button>
           <button type="button" onClick={() => toggle('take')} className={btnGhost}>
             Отмена
@@ -409,18 +395,18 @@ function GoalCard({
   }
 
   return (
-    <div className={card}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-xl font-bold text-slate-900">{goal.name}</h3>
-          <p className="mt-1 text-base text-slate-600">
-            Накоплено {formatMoney(saved)} из {formatMoney(goal.target_amount)}
-          </p>
-        </div>
-        <p className="text-3xl font-bold text-indigo-600">{pct}%</p>
-      </div>
+    <section data-section="goals" className={`${card} space-y-3`}>
+      <CardHead
+        icon="target"
+        title={goal.name}
+        hint={`Накоплено ${formatMoney(saved)} из ${formatMoney(goal.target_amount)}`}
+        action={<span className="sb-ink-accent font-serif text-2xl font-bold">{pct}%</span>}
+      />
 
-      <div className="my-4 flex h-4 overflow-hidden rounded-full bg-slate-200">
+      <div
+        className="flex h-3 overflow-hidden rounded-full"
+        style={{ background: 'var(--soft-2)' }}
+      >
         {people.map((p) => (
           <div
             key={p.id}
@@ -431,20 +417,20 @@ function GoalCard({
       </div>
 
       {shared && (
-        <ul className="space-y-2 text-base">
+        <ul className="space-y-2">
           {people.map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-slate-800">
-                <span className={`inline-block h-4 w-4 shrink-0 rounded-full ${p.color}`} />
-                <span>
+            <li key={p.id} className="sb-row flex items-center justify-between gap-3">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className={`inline-block h-3 w-3 shrink-0 rounded-full ${p.color}`} />
+                <span className="truncate font-semibold">
                   {p.name}
-                  {p.id === user?.id && <span className="text-slate-500"> (вы)</span>}
+                  {p.id === user?.id && <span className="sb-muted font-normal"> (вы)</span>}
                 </span>
               </span>
-              <span className="whitespace-nowrap font-semibold text-slate-900">
+              <span className="whitespace-nowrap font-bold">
                 {formatMoney(p.amount)}
                 {saved > 0 && (
-                  <span className="ml-1 text-sm font-normal text-slate-500">
+                  <span className="sb-muted ml-1 text-xs font-normal">
                     ({Math.round((p.amount / saved) * 100)}%)
                   </span>
                 )}
@@ -454,26 +440,33 @@ function GoalCard({
         </ul>
       )}
 
-      <p className="mt-4 text-lg font-semibold text-slate-800">
-        {left > 0 ? `Осталось накопить: ${formatMoney(left)}` : '🎉 Цель достигнута!'}
-      </p>
-      {hint && <p className="mt-1 text-base text-slate-600">{hint}</p>}
+      {left > 0 ? (
+        <p className="font-semibold">Осталось накопить: {formatMoney(left)}</p>
+      ) : (
+        <p className="sb-ink-accent inline-flex items-center gap-1.5 font-bold">
+          <Icon name="check" className="h-4 w-4" strokeWidth={3} />
+          Цель достигнута!
+        </p>
+      )}
+      {hint && <p className="text-sm sb-muted">{hint}</p>}
 
-      <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
-        <button onClick={() => toggle('add')} className={btnPrimary}>
-          {mode === 'add' ? 'Закрыть' : '+ Внести'}
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => toggle('add')} className={`${btnPrimary} sb-btn-sm`}>
+          <Icon name="plus" className="h-4 w-4" />
+          {mode === 'add' ? 'Закрыть' : 'Внести'}
         </button>
-        <button onClick={() => toggle('take')} className={btnGhost}>
+        <button onClick={() => toggle('take')} className={btnSmall}>
           {mode === 'take' ? 'Закрыть' : '− Забрать'}
         </button>
-        <button onClick={handleArchive} className={btnGhost}>
+        <button onClick={handleArchive} className={btnSmall} style={{ color: '#e11d48' }}>
+          <Icon name="trash" className="h-4 w-4" />
           Убрать цель
         </button>
       </div>
 
       {mode === 'add' && formBody}
       {mode === 'take' && takeBody}
-    </div>
+    </section>
   )
 }
 
@@ -523,10 +516,10 @@ function AddGoalForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className={`${card} space-y-4`}>
-      <h2 className="text-xl font-bold text-slate-900">Новая цель</h2>
+    <form onSubmit={handleSubmit} data-section="goals" className={`${card} space-y-4`}>
+      <CardHead icon="target" title="Новая цель" />
 
-      <Label text="На что копим">
+      <Field label="На что копим">
         <input
           className={inputClass}
           placeholder={
@@ -537,10 +530,10 @@ function AddGoalForm({ onDone }: { onDone: () => void }) {
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-      </Label>
+      </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Label text="Сколько нужно накопить, ₽">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Сколько нужно накопить, ₽">
           <input
             className={inputClass}
             inputMode="decimal"
@@ -548,20 +541,20 @@ function AddGoalForm({ onDone }: { onDone: () => void }) {
             value={target}
             onChange={(e) => setTarget(e.target.value)}
           />
-        </Label>
-        <Label text="К какому сроку (необязательно)">
+        </Field>
+        <Field label="К какому сроку (необязательно)">
           <input
             type="date"
             className={inputClass}
             value={deadline}
             onChange={(e) => setDeadline(e.target.value)}
           />
-        </Label>
+        </Field>
       </div>
 
       {error && <ErrorBox text={error} />}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={add.isPending} className={btnPrimary}>
           {add.isPending ? 'Создаём…' : 'Создать цель'}
         </button>
@@ -597,27 +590,34 @@ function GoalsContent() {
 
   const formOpen = showForm || (!isLoading && !error && goals.length === 0)
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Цели</h1>
-        <p className="mt-1 text-base text-slate-600">
-          {shared ? '👥 Общий бюджет' : '👤 Личное'}: {space.name}.{' '}
-          {shared
-            ? 'Общие цели видны всем, видно и кто сколько внёс.'
-            : 'Личные цели видите только вы.'}
-        </p>
-      </div>
+  // сводка по всем целям
+  const savedOf = (g: Goal) =>
+    contribs.filter((c) => c.goal_id === g.id).reduce((s, c) => s + c.amount, 0)
+  const totalSaved = goals.reduce((s, g) => s + savedOf(g), 0)
+  const totalLeft = goals.reduce((s, g) => s + Math.max(g.target_amount - savedOf(g), 0), 0)
+  const reached = goals.filter((g) => savedOf(g) >= g.target_amount).length
 
-      {!formOpen && (
-        <button onClick={() => setShowForm(true)} className={`${btnPrimary} w-full sm:w-auto`}>
-          + Новая цель
-        </button>
-      )}
+  return (
+    <div className="space-y-4" data-section="goals">
+      <PageTitle
+        title="Цели"
+        hint={`${shared ? 'Общий бюджет' : 'Личные'} · ${space.name}. ${
+          shared
+            ? 'Общие цели видны всем, видно и кто сколько внёс.'
+            : 'Личные цели видите только вы.'
+        }`}
+      />
+
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Tile icon="target" value={goals.length} label="Целей" color="pink" />
+        <Tile icon="wallet" value={formatMoney(totalSaved)} label="Накоплено" color="mint" />
+        <Tile icon="clock" value={formatMoney(totalLeft)} label="Осталось накопить" color="cream" />
+        <Tile icon="check" value={reached} label="Достигнуто" color="lavender" />
+      </div>
 
       {formOpen && <AddGoalForm onDone={() => setShowForm(false)} />}
 
-      {isLoading && <p className="text-base text-slate-600">Загрузка…</p>}
+      {isLoading && <p className="text-sm sb-muted">Загрузка…</p>}
       {error && <ErrorBox text={`Ошибка: ${error.message}`} />}
 
       {goals.map((g) => (
@@ -630,6 +630,17 @@ function GoalsContent() {
           toWallets={toWallets}
         />
       ))}
+
+      {!formOpen && (
+        <button
+          type="button"
+          onClick={() => setShowForm(true)}
+          className={`${emptyBox} flex w-full items-center justify-center gap-1.5`}
+        >
+          <Icon name="plus" className="h-4 w-4" />
+          Новая цель
+        </button>
+      )}
     </div>
   )
 }

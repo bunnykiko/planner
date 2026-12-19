@@ -10,6 +10,7 @@ import AuthLayout, {
   authButtonClass,
 } from './AuthLayout'
 
+
 export default function LoginPage() {
   const { session } = useAuth()
   const [email, setEmail] = useState('')
@@ -17,7 +18,9 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
+
   if (session) return <Navigate to="/" replace />
+
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -31,9 +34,10 @@ export default function LoginPage() {
     setSubmitting(false)
   }
 
+
   return (
     <AuthLayout title="Добро пожаловать!" subtitle="Войдите, чтобы открыть свой планировщик.">
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <AuthField
           label="Почта"
           type="email"
@@ -49,16 +53,19 @@ export default function LoginPage() {
           autoComplete="current-password"
         />
 
+
         {error && <AuthError>{error}</AuthError>}
+
 
         <button type="submit" disabled={submitting} className={authButtonClass}>
           {submitting ? 'Входим…' : 'Войти'}
         </button>
       </form>
 
-      <div className="mt-6 border-t border-slate-200 pt-5 text-center text-slate-600">
+
+      <div className="mt-5 border-t border-[var(--line)] pt-4 text-center text-sm">
         Нет аккаунта?{' '}
-        <Link to="/register" className="font-semibold text-indigo-700 underline">
+        <Link to="/register" className="sb-link font-bold">
           Зарегистрироваться
         </Link>
       </div>

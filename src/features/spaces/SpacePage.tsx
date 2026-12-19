@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
@@ -8,7 +8,11 @@ import { useSpaceMembers, type SpaceMember } from './useSpaceMembers'
 import { useContributions } from './useContributions'
 import { useWallets } from '../wallets/useWallets'
 import { formatMoney, parseAmount, today } from '../../lib/format'
-import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
+import { btnPrimary, btnSmall, card, inputClass, rowClass } from '../../components/ui'
+import { CardHead, PageTitle, Tile } from '../../components/blocks'
+import { Field } from '../../components/Modal'
+import Icon from '../../components/Icon'
+
 
 function translateInviteError(message: string): string {
   if (message.includes('invite not found')) {
@@ -17,6 +21,7 @@ function translateInviteError(message: string): string {
   return message
 }
 
+
 function translateLeaveError(message: string): string {
   if (message.includes('last member')) {
     return 'Вы последний участник, поэтому выйти нельзя: общий бюджет и его данные пропали бы. Сначала пригласите другого человека.'
@@ -24,24 +29,17 @@ function translateLeaveError(message: string): string {
   return message
 }
 
-/* ---------- Мелкие помощники ---------- */
-
-function Label({ text, children }: { text: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-base font-medium text-slate-800">{text}</span>
-      {children}
-    </label>
-  )
-}
 
 function ErrorBox({ text }: { text: string }) {
-  return <p className="rounded-xl bg-rose-50 p-3 text-base text-rose-700">{text}</p>
+  return <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{text}</p>
 }
 
-const hintLink = 'font-medium text-indigo-700 underline underline-offset-2'
+
+const soft = { background: 'var(--soft)' }
+
 
 /* ---------- Кто сколько вложил ---------- */
+
 
 function Contributions({
   spaceId,
@@ -54,10 +52,12 @@ function Contributions({
   const [period, setPeriod] = useState<'all' | 'month'>('all')
   const [month, setMonth] = useState(today().slice(0, 7))
 
+
   const { data = [], isLoading, error } = useContributions(
     spaceId,
     period === 'month' ? month : null,
   )
+
 
   const byUser = new Map(data.map((c) => [c.user_id, c]))
   const nameOf = new Map(members.map((m) => [m.user_id, m.name]))
@@ -67,37 +67,47 @@ function Contributions({
   const totalIncome = data.reduce((s, c) => s + c.income, 0)
   const totalExpense = data.reduce((s, c) => s + c.expense, 0)
 
-  return (
-    <div className={`${card} space-y-4`}>
-      <h2 className="text-xl font-bold text-slate-900">Кто сколько вложил</h2>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Label text="За какой период">
-          <select
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as 'all' | 'month')}
-            className={inputClass}
-          >
-            <option value="all">За всё время</option>
-            <option value="month">За месяц</option>
-          </select>
-        </Label>
-        {period === 'month' && (
-          <Label text="Какой месяц">
-            <input
-              type="month"
-              value={month}
-              onChange={(e) => e.target.value && setMonth(e.target.value)}
-              className={inputClass}
-            />
-          </Label>
-        )}
+  return (
+    <section data-section="space" className={`${card} space-y-3`}>
+      <CardHead icon="users" title="Кто сколько вложил" />
+
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setPeriod('all')}
+          className={period === 'all' ? `${btnPrimary} sb-btn-sm` : btnSmall}
+        >
+          За всё время
+        </button>
+        <button
+          type="button"
+          onClick={() => setPeriod('month')}
+          className={period === 'month' ? `${btnPrimary} sb-btn-sm` : btnSmall}
+        >
+          За месяц
+        </button>
       </div>
 
-      {isLoading && <p className="text-base text-slate-600">Загрузка…</p>}
+
+      {period === 'month' && (
+        <Field label="Какой месяц">
+          <input
+            type="month"
+            value={month}
+            onChange={(e) => e.target.value && setMonth(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+      )}
+
+
+      {isLoading && <p className="sb-muted text-sm">Загрузка…</p>}
       {error && <ErrorBox text={`Ошибка: ${error.message}`} />}
 
-      <ul className="space-y-5">
+
+      <ul className="space-y-2">
         {ids.map((id) => {
           const c = byUser.get(id)
           const income = c?.income ?? 0
@@ -108,31 +118,33 @@ function Contributions({
               : 0
           const name = nameOf.get(id) ?? 'Бывший участник'
 
+
           return (
-            <li key={id}>
+            <li key={id} className="rounded-2xl p-3" style={soft}>
               <div className="flex items-baseline justify-between gap-3">
-                <p className="text-lg font-semibold text-slate-900">
+                <p className="font-bold">
                   {name}
-                  {id === user?.id && (
-                    <span className="font-normal text-slate-500"> (вы)</span>
-                  )}
+                  {id === user?.id && <span className="sb-muted font-normal"> (вы)</span>}
                 </p>
-                <p className="whitespace-nowrap text-base font-semibold text-indigo-700">
+                <p className="sb-ink-accent whitespace-nowrap font-serif text-lg font-bold">
                   {pct}%
                 </p>
               </div>
-              <div className="my-2 h-3 overflow-hidden rounded-full bg-slate-200">
+              <div
+                className="my-2 h-2.5 overflow-hidden rounded-full"
+                style={{ background: 'var(--soft-2)' }}
+              >
                 <div
-                  className="h-full rounded-full bg-indigo-500"
-                  style={{ width: `${pct}%` }}
+                  className="h-full rounded-full"
+                  style={{ width: `${pct}%`, background: 'var(--accent)' }}
                 />
               </div>
-              <div className="space-y-0.5 text-base">
+              <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
                 <p className="text-emerald-700">
-                  Внёс: <span className="font-semibold">{formatMoney(income)}</span>
+                  Внёс: <span className="font-bold">{formatMoney(income)}</span>
                 </p>
                 <p className="text-rose-700">
-                  Потратил: <span className="font-semibold">{formatMoney(expense)}</span>
+                  Потратил: <span className="font-bold">{formatMoney(expense)}</span>
                 </p>
               </div>
             </li>
@@ -140,35 +152,42 @@ function Contributions({
         })}
       </ul>
 
-      <div className="space-y-1 border-t border-slate-200 pt-3 text-base text-slate-800">
+
+      <div className="flex flex-wrap gap-x-5 gap-y-0.5 text-sm">
         <p>
-          Всего внесено: <span className="font-semibold">{formatMoney(totalIncome)}</span>
+          Всего внесено: <span className="font-bold">{formatMoney(totalIncome)}</span>
         </p>
         <p>
-          Всего потрачено: <span className="font-semibold">{formatMoney(totalExpense)}</span>
+          Всего потрачено: <span className="font-bold">{formatMoney(totalExpense)}</span>
         </p>
       </div>
 
-      <p className="text-sm text-slate-600">
+
+      <p className="sb-muted text-xs">
         «Внёс» считается по взносам через кнопки «Внести в общий бюджет» и «Внести в цель», за
         вычетом денег, которые человек забрал из целей. Процент показывает долю каждого во всех
         взносах, а не прогресс к цели.
       </p>
-    </div>
+    </section>
   )
 }
 
+
 /* ---------- Внести в общий бюджет ---------- */
+
 
 function ContributeBlock({ personalId }: { personalId: string }) {
   const { space } = useSpace()
   const qc = useQueryClient()
 
+
   const { data: myWallets = [] } = useWallets(personalId)
   const { data: sharedWallets = [] } = useWallets(space.id)
 
+
   const mine = myWallets.filter((w) => !w.archived)
   const shared = sharedWallets.filter((w) => !w.archived)
+
 
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
@@ -178,8 +197,10 @@ function ContributeBlock({ personalId }: { personalId: string }) {
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
 
+
   const from = fromId || mine[0]?.id || ''
   const to = toId || shared[0]?.id || ''
+
 
   const contribute = useMutation({
     mutationFn: async (v: { amount: number }) => {
@@ -206,6 +227,7 @@ function ContributeBlock({ personalId }: { personalId: string }) {
     onError: (e) => setError(e.message),
   })
 
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
@@ -222,33 +244,33 @@ function ContributeBlock({ personalId }: { personalId: string }) {
     contribute.mutate({ amount: value })
   }
 
+
   return (
-    <div className={`${card} space-y-4`}>
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">Внести в общий бюджет</h2>
-        <p className="mt-1 text-base text-slate-600">
-          Деньги спишутся с вашего личного кошелька и появятся на общем. Эта сумма попадёт в
-          «Кто сколько вложил».
-        </p>
-      </div>
+    <section data-section="space" className={`${card} space-y-3`}>
+      <CardHead
+        icon="wallet"
+        title="Внести в общий бюджет"
+        hint="Деньги спишутся с вашего личного кошелька и появятся на общем. Эта сумма попадёт в «Кто сколько вложил»."
+      />
+
 
       {mine.length === 0 ? (
-        <p className="rounded-2xl bg-slate-50 p-4 text-base text-slate-700">
+        <p className="rounded-2xl p-3 text-sm" style={soft}>
           Сначала добавьте кошелёк в личном бюджете: переключитесь на «Личное» вверху и откройте
-          раздел «Деньги».
+          раздел «Мои деньги».
         </p>
       ) : shared.length === 0 ? (
-        <p className="rounded-2xl bg-slate-50 p-4 text-base text-slate-700">
+        <p className="rounded-2xl p-3 text-sm" style={soft}>
           В этом общем бюджете ещё нет кошелька.{' '}
-          <Link to="/wallets" className={hintLink}>
+          <Link to="/wallets" className="sb-link">
             Добавьте общий кошелёк
           </Link>
           .
         </p>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Label text="С моего кошелька">
+        <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl p-3" style={soft}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="С моего кошелька">
               <select
                 className={inputClass}
                 value={from}
@@ -260,8 +282,8 @@ function ContributeBlock({ personalId }: { personalId: string }) {
                   </option>
                 ))}
               </select>
-            </Label>
-            <Label text="На общий кошелёк">
+            </Field>
+            <Field label="На общий кошелёк">
               <select
                 className={inputClass}
                 value={to}
@@ -273,11 +295,12 @@ function ContributeBlock({ personalId }: { personalId: string }) {
                   </option>
                 ))}
               </select>
-            </Label>
+            </Field>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Label text="Сумма, ₽">
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Сумма, ₽">
               <input
                 className={inputClass}
                 inputMode="decimal"
@@ -285,57 +308,75 @@ function ContributeBlock({ personalId }: { personalId: string }) {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-            </Label>
-            <Label text="Дата">
+            </Field>
+            <Field label="Дата">
               <input
                 type="date"
                 className={inputClass}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
-            </Label>
+            </Field>
           </div>
 
-          <Label text="Заметка (необязательно)">
+
+          <Field label="Заметка (необязательно)">
             <input
               className={inputClass}
               placeholder="Например: на продукты"
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-          </Label>
+          </Field>
+
 
           {error && <ErrorBox text={error} />}
           {done && (
-            <p className="rounded-xl bg-emerald-50 p-3 text-base font-medium text-emerald-700">
-              ✓ {done}
+            <p className="flex items-center gap-1.5 rounded-2xl bg-emerald-50 p-3 text-sm font-bold text-emerald-700">
+              <Icon name="check" className="h-4 w-4" />
+              {done}
             </p>
           )}
+
 
           <button
             type="submit"
             disabled={contribute.isPending}
             className={`${btnPrimary} w-full sm:w-auto`}
           >
-            {contribute.isPending ? 'Вносим…' : '+ Внести'}
+            <Icon name="plus" className="h-4 w-4" />
+            {contribute.isPending ? 'Вносим…' : 'Внести'}
           </button>
         </form>
       )}
-    </div>
+    </section>
   )
 }
 
+
 /* ---------- Участники, приглашение, выход ---------- */
+
 
 function SharedBlocks() {
   const { user } = useAuth()
   const { space, spaces } = useSpace()
   const qc = useQueryClient()
   const { data: members = [], isLoading } = useSpaceMembers(space.id)
+  const { data: allContrib = [] } = useContributions(space.id, null)
+  const { data: sharedWallets = [] } = useWallets(space.id)
   const [code, setCode] = useState('')
   const [copied, setCopied] = useState(false)
 
+
   const personal = spaces.find((s) => s.type === 'personal')
+
+
+  const totalIncome = allContrib.reduce((s, c) => s + c.income, 0)
+  const totalExpense = allContrib.reduce((s, c) => s + c.expense, 0)
+  const onWallets = sharedWallets
+    .filter((w) => !w.archived)
+    .reduce((s, w) => s + w.balance, 0)
+
 
   const invite = useMutation({
     mutationFn: async () => {
@@ -352,6 +393,7 @@ function SharedBlocks() {
     onError: (e) => alert('Не получилось создать код: ' + e.message),
   })
 
+
   const leave = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.rpc('leave_space', {
@@ -365,6 +407,7 @@ function SharedBlocks() {
     onError: (e) => alert(translateLeaveError(e.message)),
   })
 
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(code)
@@ -373,6 +416,7 @@ function SharedBlocks() {
       alert('Не получилось скопировать. Выделите код пальцем или мышью и скопируйте вручную.')
     }
   }
+
 
   function handleLeave() {
     if (members.length <= 1) {
@@ -385,78 +429,110 @@ function SharedBlocks() {
     if (confirm(msg)) leave.mutate()
   }
 
+
   return (
     <>
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Tile icon="users" value={String(members.length)} label="Участников" color="lavender" />
+        <Tile icon="plus" value={formatMoney(totalIncome)} label="Внесено всего" color="mint" />
+        <Tile icon="receipt" value={formatMoney(totalExpense)} label="Потрачено всего" color="pink" />
+        <Tile icon="wallet" value={formatMoney(onWallets)} label="На общих кошельках" color="cream" />
+      </div>
+
+
       {personal && <ContributeBlock personalId={personal.id} />}
+
 
       <Contributions spaceId={space.id} members={members} />
 
-      <div className={`${card} space-y-4`}>
-        <h2 className="text-xl font-bold text-slate-900">Участники</h2>
-        {isLoading && <p className="text-base text-slate-600">Загрузка…</p>}
-        <ul className="divide-y divide-slate-200">
+
+      <section data-section="space" className={`${card} space-y-3`}>
+        <CardHead icon="user" title="Участники" />
+        {isLoading && <p className="sb-muted text-sm">Загрузка…</p>}
+        <ul className="space-y-2">
           {members.map((m) => (
-            <li key={m.user_id} className="flex items-center justify-between gap-3 py-3">
-              <span className="text-lg text-slate-900">
-                {m.name}
-                {m.user_id === user?.id && <span className="text-slate-500"> (вы)</span>}
+            <li key={m.user_id} className={rowClass}>
+              <span className="sb-chip sb-chip-sm">
+                <Icon name="user" className="h-4 w-4" />
               </span>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700">
+              <span className="min-w-0 flex-1 truncate font-bold">
+                {m.name}
+                {m.user_id === user?.id && <span className="sb-muted font-normal"> (вы)</span>}
+              </span>
+              <span
+                className="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                style={{ background: 'var(--soft-2)' }}
+              >
                 {m.role === 'owner' ? 'создатель' : 'участник'}
               </span>
             </li>
           ))}
         </ul>
 
-        <div className="border-t border-slate-200 pt-4">
-          <h3 className="text-lg font-semibold text-slate-900">Пригласить близкого человека</h3>
-          <p className="mt-1 text-base text-slate-600">
-            Нажмите кнопку, получите код и отправьте его. Человек введёт его у себя в разделе
-            «Общий бюджет».
-          </p>
+
+        <div className="space-y-3 rounded-2xl p-3" style={soft}>
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wide sb-muted">
+              Пригласить близкого человека
+            </h3>
+            <p className="mt-1 text-sm">
+              Нажмите кнопку, получите код и отправьте его. Человек введёт его у себя в разделе
+              «Общий бюджет».
+            </p>
+          </div>
+
 
           <button
+            type="button"
             onClick={() => invite.mutate()}
             disabled={invite.isPending}
-            className={`${btnPrimary} mt-3 w-full sm:w-auto`}
+            className={`${btnPrimary} w-full sm:w-auto`}
           >
+            <Icon name="plus" className="h-4 w-4" />
             {invite.isPending ? 'Создаём…' : 'Создать код приглашения'}
           </button>
 
+
           {code && (
-            <div className="mt-4 space-y-3 rounded-2xl bg-slate-50 p-4">
-              <p className="text-base text-slate-700">
-                Отправьте этот код. Он действует 7 дней и подходит один раз.
-              </p>
-              <code className="block break-all rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-center text-xl font-bold tracking-wider text-slate-900">
+            <div className="space-y-2">
+              <p className="text-sm">Отправьте этот код. Он действует 7 дней и подходит один раз.</p>
+              <code className="block break-all rounded-2xl border-2 border-dashed border-[var(--line)] bg-white px-4 py-3 text-center text-lg font-bold tracking-wider">
                 {code}
               </code>
-              <button onClick={copy} className={`${btnGhost} w-full sm:w-auto`}>
-                {copied ? '✓ Скопировано' : 'Копировать код'}
+              <button type="button" onClick={copy} className={`${btnSmall} w-full sm:w-auto`}>
+                {copied && <Icon name="check" className="h-4 w-4" />}
+                {copied ? 'Скопировано' : 'Копировать код'}
               </button>
             </div>
           )}
         </div>
-      </div>
+      </section>
+
 
       <button
+        type="button"
         onClick={handleLeave}
         disabled={leave.isPending}
-        className="min-h-12 w-full rounded-xl border-2 border-rose-300 px-4 text-base font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60 sm:w-auto"
+        className={`${btnSmall} w-full sm:w-auto`}
+        style={{ color: '#e11d48' }}
       >
+        <Icon name="logout" className="h-4 w-4" />
         Выйти из общего бюджета
       </button>
     </>
   )
 }
 
+
 /* ---------- Присоединиться по коду ---------- */
+
 
 function JoinBlock() {
   const { setSpaceId } = useSpace()
   const qc = useQueryClient()
   const [joinCode, setJoinCode] = useState('')
   const [error, setError] = useState('')
+
 
   const join = useMutation({
     mutationFn: async (c: string) => {
@@ -472,6 +548,7 @@ function JoinBlock() {
     onError: (e) => setError(translateInviteError(e.message)),
   })
 
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
@@ -483,56 +560,64 @@ function JoinBlock() {
     join.mutate(c)
   }
 
+
   return (
-    <form onSubmit={handleSubmit} className={`${card} space-y-4`}>
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">Присоединиться по коду</h2>
-        <p className="mt-1 text-base text-slate-600">
-          Если вам прислали код приглашения, введите его здесь.
-        </p>
-      </div>
+    <section data-section="space" className={`${card} space-y-3`}>
+      <CardHead
+        icon="users"
+        title="Присоединиться по коду"
+        hint="Если вам прислали код приглашения, введите его здесь."
+      />
 
-      <Label text="Код приглашения">
-        <input
-          className={inputClass}
-          placeholder="Вставьте код сюда"
-          value={joinCode}
-          onChange={(e) => setJoinCode(e.target.value)}
-        />
-      </Label>
 
-      {error && <ErrorBox text={error} />}
+      <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl p-3" style={soft}>
+        <Field label="Код приглашения">
+          <input
+            className={inputClass}
+            placeholder="Вставьте код сюда"
+            value={joinCode}
+            onChange={(e) => setJoinCode(e.target.value)}
+          />
+        </Field>
 
-      <button
-        type="submit"
-        disabled={join.isPending}
-        className={`${btnPrimary} w-full sm:w-auto`}
-      >
-        {join.isPending ? 'Проверяем…' : 'Присоединиться'}
-      </button>
-    </form>
+
+        {error && <ErrorBox text={error} />}
+
+
+        <button
+          type="submit"
+          disabled={join.isPending}
+          className={`${btnPrimary} w-full sm:w-auto`}
+        >
+          {join.isPending ? 'Проверяем…' : 'Присоединиться'}
+        </button>
+      </form>
+    </section>
   )
 }
 
+
 /* ---------- Страница ---------- */
+
 
 export default function SpacePage() {
   const { space } = useSpace()
 
+
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          {space.type === 'personal' ? '👤' : '👥'} {space.name}
-        </h1>
-        <p className="mt-1 text-base text-slate-600">
-          {space.type === 'personal'
+    <div className="space-y-4" data-section="space">
+      <PageTitle
+        title={space.name}
+        hint={
+          space.type === 'personal'
             ? 'Это ваш личный бюджет, данные видны только вам. Чтобы вести общий бюджет с близким человеком, нажмите «+ Общее» вверху и создайте его. Потом вернитесь сюда за кодом приглашения.'
-            : 'Это общий бюджет. Все участники видят его кошельки, операции и задачи. Ваш личный бюджет остаётся скрытым от всех.'}
-        </p>
-      </div>
+            : 'Это общий бюджет. Все участники видят его кошельки, операции и задачи. Ваш личный бюджет остаётся скрытым от всех.'
+        }
+      />
+
 
       {space.type === 'shared' && <SharedBlocks key={space.id} />}
+
 
       <JoinBlock />
     </div>

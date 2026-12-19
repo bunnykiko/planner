@@ -9,6 +9,8 @@ import AuthLayout, {
   PasswordField,
   authButtonClass,
 } from './AuthLayout'
+import Icon from '../../components/Icon'
+
 
 export default function RegisterPage() {
   const { session } = useAuth()
@@ -19,12 +21,15 @@ export default function RegisterPage() {
   const [needConfirm, setNeedConfirm] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
+
   if (session) return <Navigate to="/" replace />
+
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
     setSubmitting(true)
+
 
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -35,6 +40,7 @@ export default function RegisterPage() {
       },
     })
 
+
     if (error) {
       setError(translateAuthError(error.message))
     } else if (!data.session) {
@@ -44,31 +50,45 @@ export default function RegisterPage() {
     setSubmitting(false)
   }
 
+
   if (needConfirm) {
     return (
       <AuthLayout title="Проверьте почту">
-        <div className="mb-4 text-center text-5xl">✉️</div>
-        <p className="text-slate-700">
+        <div
+          className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full"
+          style={{ background: '#d9ffd4', color: '#2f7d3a' }}
+        >
+          <Icon name="check" className="h-7 w-7" />
+        </div>
+        <p className="text-center">
           Мы отправили письмо на <b className="break-all">{email.trim()}</b>.
         </p>
-        <ol className="mt-4 list-decimal space-y-2 pl-6 text-slate-700">
-          <li>Откройте письмо.</li>
-          <li>Нажмите на ссылку внутри, чтобы подтвердить почту.</li>
-          <li>Вернитесь сюда и войдите.</li>
+        <ol className="mt-4 space-y-2">
+          {[
+            'Откройте письмо.',
+            'Нажмите на ссылку внутри, чтобы подтвердить почту.',
+            'Вернитесь сюда и войдите.',
+          ].map((t, i) => (
+            <li key={t} className="sb-row">
+              <span className="sb-chip sb-chip-sm font-serif font-bold">{i + 1}</span>
+              <span className="min-w-0 flex-1 text-sm">{t}</span>
+            </li>
+          ))}
         </ol>
-        <p className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-600">
+        <p className="sb-muted mt-4 rounded-2xl p-3 text-xs" style={{ background: 'var(--soft)' }}>
           Письма нет? Загляните в папку «Спам» — иногда оно попадает туда.
         </p>
-        <Link to="/login" className={authButtonClass + ' mt-6 block text-center'}>
+        <Link to="/login" className={`${authButtonClass} mt-5`}>
           Перейти ко входу
         </Link>
       </AuthLayout>
     )
   }
 
+
   return (
     <AuthLayout title="Регистрация" subtitle="Это займёт минуту.">
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         <AuthField
           label="Как вас зовут"
           value={name}
@@ -93,16 +113,19 @@ export default function RegisterPage() {
           autoComplete="new-password"
         />
 
+
         {error && <AuthError>{error}</AuthError>}
+
 
         <button type="submit" disabled={submitting} className={authButtonClass}>
           {submitting ? 'Создаём…' : 'Создать аккаунт'}
         </button>
       </form>
 
-      <div className="mt-6 border-t border-slate-200 pt-5 text-center text-slate-600">
+
+      <div className="mt-5 border-t border-[var(--line)] pt-4 text-center text-sm">
         Уже есть аккаунт?{' '}
-        <Link to="/login" className="font-semibold text-indigo-700 underline">
+        <Link to="/login" className="sb-link font-bold">
           Войти
         </Link>
       </div>
