@@ -6,10 +6,11 @@ import { useSpace } from '../spaces/useSpace'
 import { useWallets, type Wallet } from '../wallets/useWallets'
 import { useDebtPayments, useDebts } from './hooks'
 import {
-  KIND_ICONS,
   KIND_LABELS,
   calcBalance,
   estimatePayoff,
+  holidayAccruedInterest,
+  isOnHoliday,
   isPaidInMonth,
   nextDue,
   type Debt,
@@ -17,29 +18,45 @@ import {
   type DebtPayment,
 } from './debtMath'
 import { daysBetween } from '../pay/payDates'
-import { btnGhost, btnPrimary, card, inputClass } from '../../components/ui'
+import { btnGhost, btnPrimary, btnSmall, card, inputClass, rowClass } from '../../components/ui'
+import Icon from '../../components/Icon'
+import { CardHead, PageTitle, Tile } from '../../components/blocks'
 import { formatDate, formatMoney, parseAmount, today } from '../../lib/format'
 
+
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
+
 
 function Label({ text, children }: { text: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-base font-medium text-slate-800">{text}</span>
+      <span className="mb-1 block text-sm font-semibold">{text}</span>
       {children}
     </label>
   )
 }
 
+
 function ErrorBox({ text }: { text: string }) {
-  return <p className="rounded-xl bg-rose-50 p-3 text-base text-rose-700">{text}</p>
+  return <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{text}</p>
 }
+
 
 function rateText(r: number | null): string {
   if (r == null) return 'ставка не указана'
   if (r === 0) return 'без процентов'
   return `${String(r).replace('.', ',')}% годовых`
 }
+
+
+function monthsBetween(fromKey: string, toKey: string): number {
+  const y1 = Number(fromKey.slice(0, 4))
+  const m1 = Number(fromKey.slice(5, 7))
+  const y2 = Number(toKey.slice(0, 4))
+  const m2 = Number(toKey.slice(5, 7))
+  return Math.max((y2 - y1) * 12 + (m2 - m1), 0)
+}
+
 
 async function refreshAll(qc: ReturnType<typeof useQueryClient>) {
   await Promise.all([
@@ -50,16 +67,20 @@ async function refreshAll(qc: ReturnType<typeof useQueryClient>) {
   ])
 }
 
+
 /* ---------- Форма долга ---------- */
+
 
 function DebtForm({
   spaceId,
   initial,
   onDone,
+  embedded = false,
 }: {
   spaceId: string
   initial: Debt | null
   onDone: () => void
+  embedded?: boolean
 }) {
   const qc = useQueryClient()
   const [name, setName] = useState(initial?.name ?? '')
@@ -74,6 +95,7 @@ function DebtForm({
   const [day, setDay] = useState(initial?.payment_day != null ? String(initial.payment_day) : '')
   const [endDate, setEndDate] = useState(initial?.end_date ?? '')
   const [error, setError] = useState('')
+
 
   const save = useMutation({
     mutationFn: async (row: Record<string, unknown>) => {
@@ -92,6 +114,7 @@ function DebtForm({
     onError: (e) => setError(e.message),
   })
 
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
@@ -99,6 +122,7 @@ function DebtForm({
       setError('Введите название, например «Кредит Сбербанк»')
       return
     }
+
 
     let total = 0
     if (!initial) {
@@ -109,6 +133,7 @@ function DebtForm({
       }
     }
 
+
     let rateValue: number | null = null
     if (rate.trim()) {
       rateValue = parseAmount(rate)
@@ -117,6 +142,7 @@ function DebtForm({
         return
       }
     }
+
 
     let paymentValue: number | null = null
     if (payment.trim()) {
@@ -130,6 +156,7 @@ function DebtForm({
         return
       }
     }
+
 
     save.mutate({
       name: name.trim(),
@@ -148,11 +175,17 @@ function DebtForm({
     })
   }
 
+
   return (
-    <form onSubmit={handleSubmit} className={`${card} space-y-4`}>
-      <h2 className="text-xl font-bold text-slate-900">
+    <form
+      onSubmit={handleSubmit}
+      data-section="debts"
+      className={embedded ? 'space-y-3' : `${card} space-y-3`}
+    >
+      <h2 className="font-serif text-xl font-bold">
         {initial ? 'Изменить долг' : 'Новый долг или кредит'}
       </h2>
+
 
       <Label text="Название">
         <input
@@ -162,6 +195,7 @@ function DebtForm({
           placeholder="Например: Кредит Сбербанк"
         />
       </Label>
+
 
       <Label text="Что это">
         <select
@@ -177,12 +211,14 @@ function DebtForm({
         </select>
       </Label>
 
+
       {kind === 'credit_card' && (
-        <p className="text-base text-slate-600">
+        <p className="sb-muted text-sm">
           Покупки по карте приложение не видит. Раз в месяц нажимайте «Сверить с банком» и вводите
           остаток из приложения банка.
         </p>
       )}
+
 
       {!initial && (
         <Label text="Сколько осталось выплатить, ₽">
@@ -196,6 +232,7 @@ function DebtForm({
         </Label>
       )}
 
+
       <Label text="Процентная ставка, % годовых (необязательно)">
         <input
           className={inputClass}
@@ -205,11 +242,12 @@ function DebtForm({
           onChange={(e) => setRate(e.target.value)}
         />
       </Label>
-      <p className="-mt-2 text-sm text-slate-600">
+      <p className="sb-muted -mt-1 text-xs">
         Если не знаете ставку, оставьте пустым. Тогда платежи просто вычитаются из остатка.
       </p>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+
+      <div className="grid gap-3 sm:grid-cols-2">
         <Label text="Платёж в месяц, ₽ (необязательно)">
           <input
             className={inputClass}
@@ -231,6 +269,7 @@ function DebtForm({
         </Label>
       </div>
 
+
       <Label text="Последний платёж по договору (необязательно)">
         <input
           type="date"
@@ -240,9 +279,11 @@ function DebtForm({
         />
       </Label>
 
+
       {error && <ErrorBox text={error} />}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+
+      <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={save.isPending} className={btnPrimary}>
           {save.isPending ? 'Сохраняем…' : 'Сохранить'}
         </button>
@@ -254,7 +295,9 @@ function DebtForm({
   )
 }
 
+
 /* ---------- Карточка долга ---------- */
+
 
 function DebtCard({
   debt,
@@ -271,14 +314,22 @@ function DebtCard({
   const todayKey = today()
   const now = new Date()
 
-  const [mode, setMode] = useState<null | 'pay' | 'reconcile' | 'edit'>(null)
+
+  const [mode, setMode] = useState<null | 'pay' | 'reconcile' | 'edit' | 'holiday'>(null)
   const [walletId, setWalletId] = useState('')
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(todayKey)
+  const [holidayDate, setHolidayDate] = useState('')
+  const [holidayInterest, setHolidayInterest] = useState(true)
   const [error, setError] = useState('')
+
 
   const mine = payments.filter((p) => p.debt_id === debt.id)
   const { balance, lastDate } = calcBalance(debt, mine)
+  const onHoliday = isOnHoliday(debt, todayKey)
+  const holidayShift =
+    onHoliday && debt.holiday_until ? monthsBetween(todayKey, debt.holiday_until) : 0
+  const accrued = holidayAccruedInterest(debt, balance, todayKey, lastDate)
   const payoff = estimatePayoff(balance, debt.interest_rate, debt.monthly_payment)
   const due = debt.payment_day != null ? nextDue(debt, mine, todayKey) : null
   const paidNow =
@@ -287,7 +338,8 @@ function DebtCard({
   const lastPayments = [...mine].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3)
   const wId = wallets.find((w) => w.id === walletId)?.id ?? wallets[0]?.id ?? ''
 
-  function openMode(next: 'pay' | 'reconcile' | 'edit') {
+
+  function openMode(next: 'pay' | 'reconcile' | 'edit' | 'holiday') {
     setError('')
     if (mode === next) {
       setMode(null)
@@ -298,8 +350,13 @@ function DebtCard({
       setDate(todayKey)
     }
     if (next === 'reconcile') setAmount('')
+    if (next === 'holiday') {
+      setHolidayDate(onHoliday ? (debt.holiday_until ?? '') : '')
+      setHolidayInterest(debt.holiday_interest !== false)
+    }
     setMode(next)
   }
+
 
   const pay = useMutation({
     mutationFn: async (value: number) => {
@@ -314,6 +371,7 @@ function DebtCard({
         note: `Платёж: ${debt.name}`,
       })
       if (error) throw error
+
 
       const after = calcBalance(debt, [
         ...mine,
@@ -342,6 +400,7 @@ function DebtCard({
     onError: (e) => setError(e.message),
   })
 
+
   const reconcile = useMutation({
     mutationFn: async (value: number) => {
       const { error } = await supabase
@@ -363,6 +422,20 @@ function DebtCard({
     onError: (e) => setError(e.message),
   })
 
+
+  const holiday = useMutation({
+    mutationFn: async (row: { holiday_until: string | null; holiday_interest: boolean }) => {
+      const { error } = await supabase.from('debts').update(row).eq('id', debt.id)
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      await refreshAll(qc)
+      setMode(null)
+    },
+    onError: (e) => setError(e.message),
+  })
+
+
   const remove = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.from('debts').delete().eq('id', debt.id)
@@ -371,6 +444,7 @@ function DebtCard({
     onSuccess: () => refreshAll(qc),
     onError: (e) => alert('Не получилось удалить: ' + e.message),
   })
+
 
   function handlePay(e: FormEvent) {
     e.preventDefault()
@@ -391,6 +465,7 @@ function DebtCard({
     pay.mutate(value)
   }
 
+
   function handleReconcile(e: FormEvent) {
     e.preventDefault()
     setError('')
@@ -402,6 +477,28 @@ function DebtCard({
     reconcile.mutate(value)
   }
 
+
+  function handleHoliday(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    if (!holidayDate) {
+      setError('Выберите дату, с которой платежи возобновятся')
+      return
+    }
+    if (holidayDate <= todayKey) {
+      setError('Дата должна быть в будущем')
+      return
+    }
+    holiday.mutate({ holiday_until: holidayDate, holiday_interest: holidayInterest })
+  }
+
+
+  function cancelHoliday() {
+    setError('')
+    holiday.mutate({ holiday_until: null, holiday_interest: true })
+  }
+
+
   function handleDelete() {
     if (
       confirm(
@@ -411,6 +508,7 @@ function DebtCard({
       remove.mutate()
     }
   }
+
 
   // примерное деление платежа на проценты и долг
   const payValue = parseAmount(amount)
@@ -422,87 +520,108 @@ function DebtCard({
     preview = `Примерно ${formatMoney(Math.round(interest))} из этой суммы пойдёт на проценты, а ${formatMoney(Math.round(payValue - interest))} уменьшит долг.`
   }
 
-  const panel = 'mt-4 space-y-4 rounded-2xl bg-slate-50 p-4'
+
+  const panel = 'sb-plate space-y-3 rounded-2xl p-3'
+
 
   return (
-    <div className={card}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-xl font-bold text-slate-900">
-            {KIND_ICONS[debt.kind]} {debt.name}
-          </h3>
-          <p className="text-base text-slate-600">
-            {KIND_LABELS[debt.kind]} · {rateText(debt.interest_rate)}
-          </p>
-        </div>
-      </div>
+    <section data-section="debts" className={`${card} space-y-3`}>
+      <CardHead
+        icon="bank"
+        title={debt.name}
+        hint={`${KIND_LABELS[debt.kind]} · ${rateText(debt.interest_rate)}`}
+      />
 
-      <div className="mt-3 rounded-2xl bg-slate-100 p-4">
-        <p className="text-base text-slate-700">Осталось выплатить</p>
-        <p className="text-3xl font-bold text-slate-900">{formatMoney(balance)}</p>
-        <p className="mt-1 text-sm text-slate-600">
+
+      <div className="sb-plate rounded-2xl p-3">
+        <p className="sb-muted text-sm">Осталось выплатить</p>
+        <p className="font-serif text-3xl font-bold">{formatMoney(balance)}</p>
+        <p className="sb-muted mt-1 text-xs">
           Это основной долг без начисленных на сегодня процентов. Расчёт приблизительный: если
           расходится с банком, нажмите «Сверить с банком».
         </p>
       </div>
 
+
+      {onHoliday && debt.holiday_until && (
+        <div className="sb-alert space-y-1 rounded-2xl p-3 text-sm">
+          <p className="font-semibold">Кредитные каникулы</p>
+          <p>
+            Платить не нужно. Первый платёж после каникул: <b>{formatDate(debt.holiday_until)}</b>.
+          </p>
+          {debt.holiday_interest === false ? (
+            <p>Проценты на каникулах не начисляются.</p>
+          ) : accrued > 0 ? (
+            <p>
+              Проценты начисляются: к сегодняшнему дню набежало около{' '}
+              <b>{formatMoney(Math.round(accrued))}</b>. Банк потребует их позже, это приблизительная
+              оценка.
+            </p>
+          ) : (
+            <p>Проценты на каникулах начисляются.</p>
+          )}
+        </div>
+      )}
+
+
       {debt.monthly_payment != null && (
-        <p className="mt-3 text-base text-slate-800">
+        <p className="text-sm">
           Платёж: <b>{formatMoney(debt.monthly_payment)}</b>
           {debt.payment_day != null && ` · ${debt.payment_day}-го числа каждого месяца`}
         </p>
       )}
       {debt.monthly_payment == null && debt.payment_day != null && (
-        <p className="mt-3 text-base text-slate-800">
-          Платить {debt.payment_day}-го числа каждого месяца
-        </p>
+        <p className="text-sm">Платить {debt.payment_day}-го числа каждого месяца</p>
       )}
 
-      {paidNow && (
-        <p className="mt-1 text-base font-semibold text-emerald-700">
-          ✓ За этот месяц уже оплачено
+
+      {!onHoliday && paidNow && (
+        <p className="text-sm font-semibold text-emerald-700">✓ За этот месяц уже оплачено</p>
+      )}
+      {!onHoliday && due && due.status === 'overdue' && (
+        <p className="text-sm font-semibold text-rose-700">
+          Платёж просрочен: нужно было оплатить {formatDate(due.date)}
         </p>
       )}
-      {due && due.status === 'overdue' && (
-        <p className="mt-1 text-base font-semibold text-rose-700">
-          ⚠ Платёж просрочен: нужно было оплатить {formatDate(due.date)}
-        </p>
-      )}
-      {due && due.status === 'upcoming' && (
-        <p className="mt-1 text-base font-semibold text-indigo-700">
+      {!onHoliday && due && due.status === 'upcoming' && (
+        <p className="sb-ink-accent text-sm font-semibold">
           Ближайший платёж: {formatDate(due.date)}
         </p>
       )}
 
+
       {payoff === 'never' && (
-        <p className="mt-2 text-base text-rose-700">
+        <p className="text-sm text-rose-700">
           Ежемесячный платёж меньше начисляемых процентов, поэтому долг не уменьшается. Проверьте
           сумму платежа и ставку.
         </p>
       )}
       {payoff && payoff !== 'never' && (
-        <p className="mt-2 text-base text-slate-700">
+        <p className="text-sm">
           Если платить {formatMoney(debt.monthly_payment ?? 0)} в месяц, долг закончится примерно
           в{' '}
-          {new Date(now.getFullYear(), now.getMonth() + payoff.months, 1)
+          {new Date(now.getFullYear(), now.getMonth() + payoff.months + holidayShift, 1)
             .toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
             .replace(' г.', '')}{' '}
-          (месяцев: {payoff.months}).
-          {payoff.interest > 0 && ` Проценты за это время: около ${formatMoney(Math.round(payoff.interest))}.`}
+          (платежей: {payoff.months}
+          {holidayShift > 0 ? ', с учётом каникул' : ''}).
+          {payoff.interest > 0 &&
+            ` Проценты за это время: около ${formatMoney(Math.round(payoff.interest))}.`}
         </p>
       )}
       {debt.end_date && (
-        <p className="mt-1 text-base text-slate-600">
+        <p className="sb-muted text-sm">
           По договору последний платёж: {formatDate(debt.end_date)}
         </p>
       )}
 
+
       {lastPayments.length > 0 && (
-        <div className="mt-3">
-          <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        <div>
+          <p className="sb-muted mb-1 text-xs font-semibold uppercase tracking-wide">
             Последние платежи
           </p>
-          <ul className="text-base text-slate-800">
+          <ul className="text-sm">
             {lastPayments.map((p) => (
               <li key={p.id} className="flex justify-between gap-3 py-0.5">
                 <span>{formatDate(p.date)}</span>
@@ -513,26 +632,31 @@ function DebtCard({
         </div>
       )}
 
-      <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
-        <button onClick={() => openMode('pay')} className={btnPrimary}>
+
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => openMode('pay')} className={`${btnPrimary} sb-btn-sm`}>
           {mode === 'pay' ? 'Закрыть' : '+ Оплатить'}
         </button>
-        <button onClick={() => openMode('reconcile')} className={btnGhost}>
+        <button onClick={() => openMode('holiday')} className={btnSmall}>
+          {mode === 'holiday' ? 'Закрыть' : 'Кредитные каникулы'}
+        </button>
+        <button onClick={() => openMode('reconcile')} className={btnSmall}>
           {mode === 'reconcile' ? 'Закрыть' : 'Сверить с банком'}
         </button>
-        <button onClick={() => openMode('edit')} className={btnGhost}>
+        <button onClick={() => openMode('edit')} className={btnSmall}>
           {mode === 'edit' ? 'Закрыть' : 'Изменить'}
         </button>
-        <button onClick={handleDelete} className={btnGhost}>
+        <button onClick={handleDelete} className={btnSmall}>
           Удалить
         </button>
       </div>
 
+
       {mode === 'pay' &&
         (wallets.length === 0 ? (
-          <p className={`${panel} text-base text-slate-700`}>
+          <p className={`${panel} text-sm`}>
             Чтобы записать платёж, сначала{' '}
-            <Link to="/wallets" className="font-medium text-indigo-700 underline">
+            <Link to="/wallets" className="sb-link font-semibold underline">
               добавьте кошелёк
             </Link>
             .
@@ -548,7 +672,7 @@ function DebtCard({
                 onChange={(e) => setAmount(e.target.value)}
               />
             </Label>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Label text="С какого кошелька">
                 <select
                   className={inputClass}
@@ -571,11 +695,11 @@ function DebtCard({
                 />
               </Label>
             </div>
-            {preview && <p className="text-base text-slate-700">{preview}</p>}
+            {preview && <p className="text-sm">{preview}</p>}
             {error && <ErrorBox text={error} />}
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={pay.isPending} className={btnPrimary}>
-                {pay.isPending ? 'Записываем…' : '− Записать платёж'}
+                {pay.isPending ? 'Записываем…' : 'Записать платёж'}
               </button>
               <button type="button" onClick={() => setMode(null)} className={btnGhost}>
                 Отмена
@@ -584,9 +708,62 @@ function DebtCard({
           </form>
         ))}
 
+
+      {mode === 'holiday' && (
+        <form onSubmit={handleHoliday} className={panel}>
+          <p className="text-sm">
+            Если банк дал кредитные каникулы, укажите дату, с которой платежи снова нужно вносить.
+            До этой даты платёж не будет показываться в календаре и на главной.
+          </p>
+          <Label text="Платежи возобновятся с даты">
+            <input
+              type="date"
+              min={todayKey}
+              className={inputClass}
+              value={holidayDate}
+              onChange={(e) => setHolidayDate(e.target.value)}
+            />
+          </Label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5 shrink-0"
+              checked={holidayInterest}
+              onChange={(e) => setHolidayInterest(e.target.checked)}
+            />
+            <span>
+              Проценты в это время начисляются
+              <span className="sb-muted block text-xs">
+                Если не уверены, посмотрите договор или спросите в банке.
+              </span>
+            </span>
+          </label>
+          {error && <ErrorBox text={error} />}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={holiday.isPending} className={btnPrimary}>
+              {holiday.isPending ? 'Сохраняем…' : 'Сохранить'}
+            </button>
+            {onHoliday && (
+              <button
+                type="button"
+                onClick={cancelHoliday}
+                disabled={holiday.isPending}
+                className={btnGhost}
+              >
+                Отменить каникулы
+              </button>
+            )}
+            <button type="button" onClick={() => setMode(null)} className={btnGhost}>
+              Закрыть
+            </button>
+          </div>
+        </form>
+      )}
+
+
       {mode === 'reconcile' && (
         <form onSubmit={handleReconcile} className={panel}>
-          <p className="text-base text-slate-700">
+          <p className="text-sm">
             Откройте приложение банка и введите остаток долга оттуда. Дальше расчёт пойдёт от этого
             числа. Если долг выплачен полностью, введите 0.
           </p>
@@ -600,7 +777,7 @@ function DebtCard({
             />
           </Label>
           {error && <ErrorBox text={error} />}
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={reconcile.isPending} className={btnPrimary}>
               {reconcile.isPending ? 'Сохраняем…' : 'Сохранить остаток'}
             </button>
@@ -611,16 +788,24 @@ function DebtCard({
         </form>
       )}
 
+
       {mode === 'edit' && (
-        <div className="mt-4">
-          <DebtForm spaceId={debt.space_id} initial={debt} onDone={() => setMode(null)} />
+        <div className="sb-plate rounded-2xl p-3">
+          <DebtForm
+            spaceId={debt.space_id}
+            initial={debt}
+            embedded
+            onDone={() => setMode(null)}
+          />
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
+
 /* ---------- Погашенный долг ---------- */
+
 
 function ClosedRow({ debt }: { debt: Debt }) {
   const qc = useQueryClient()
@@ -633,19 +818,23 @@ function ClosedRow({ debt }: { debt: Debt }) {
     onError: (e) => alert('Не получилось удалить: ' + e.message),
   })
 
+
   return (
-    <li className="flex items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="text-lg font-semibold text-slate-900">
-          {KIND_ICONS[debt.kind]} {debt.name}
-        </p>
-        <p className="text-base text-emerald-700">✓ Погашен</p>
+    <li className={`${rowClass} flex items-center justify-between gap-3`}>
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="sb-chip sb-chip-sm">
+          <Icon name="check" className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{debt.name}</p>
+          <p className="text-xs text-emerald-700">Погашен</p>
+        </div>
       </div>
       <button
         onClick={() => {
           if (confirm(`Удалить «${debt.name}» из списка погашенных?`)) remove.mutate()
         }}
-        className={btnGhost}
+        className={btnSmall}
       >
         Удалить
       </button>
@@ -653,7 +842,9 @@ function ClosedRow({ debt }: { debt: Debt }) {
   )
 }
 
+
 /* ---------- Страница ---------- */
+
 
 function DebtsContent() {
   const { space } = useSpace()
@@ -662,6 +853,8 @@ function DebtsContent() {
   const { data: allWallets = [] } = useWallets(space.id)
   const wallets = allWallets.filter((w) => !w.archived)
   const [showForm, setShowForm] = useState(false)
+  const todayKey = today()
+
 
   const { data: categoryId = null } = useQuery({
     queryKey: ['debt-category'],
@@ -677,36 +870,48 @@ function DebtsContent() {
     },
   })
 
+
   const rows = debts.map((d) => ({ debt: d, balance: calcBalance(d, payments).balance }))
   const active = rows.filter((r) => !r.debt.is_closed && r.balance > 0.005)
   const closed = rows.filter((r) => r.debt.is_closed || r.balance <= 0.005)
   const totalDebt = active.reduce((s, r) => s + r.balance, 0)
-  const monthly = active.reduce((s, r) => s + (r.debt.monthly_payment ?? 0), 0)
+  const onHolidayCount = active.filter((r) => isOnHoliday(r.debt, todayKey)).length
+  const monthly = active.reduce(
+    (s, r) => s + (isOnHoliday(r.debt, todayKey) ? 0 : (r.debt.monthly_payment ?? 0)),
+    0,
+  )
+
 
   const formOpen = showForm || (!isLoading && !error && debts.length === 0)
 
+
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Долги и кредиты</h1>
-        <p className="mt-1 text-base text-slate-600">
-          {space.type === 'shared' ? '👥 Общий бюджет' : '👤 Личное'}: {space.name}. Платежи
-          отмечаются в календаре и на главной.
-        </p>
-      </div>
+      <PageTitle
+        title="Долги и кредиты"
+        hint={`${space.type === 'shared' ? 'Общий бюджет' : 'Личное'}: ${space.name}. Платежи отмечаются в календаре и на главной.`}
+      />
+
 
       {active.length > 0 && (
-        <div className="grid grid-cols-2 gap-3">
-          <div className={card}>
-            <p className="text-sm text-slate-600">Всего осталось выплатить</p>
-            <p className="mt-1 text-lg font-bold text-slate-900">{formatMoney(totalDebt)}</p>
-          </div>
-          <div className={card}>
-            <p className="text-sm text-slate-600">Платежей в месяц</p>
-            <p className="mt-1 text-lg font-bold text-rose-600">{formatMoney(monthly)}</p>
-          </div>
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          <Tile icon="bank" value={formatMoney(totalDebt)} label="Осталось выплатить" color="pink" />
+          <Tile
+            icon="calendar"
+            value={formatMoney(monthly)}
+            label="Платежей в месяц"
+            color="cream"
+          />
+          <Tile
+            icon="receipt"
+            value={String(active.length)}
+            label="Долгов и кредитов"
+            color="lavender"
+          />
+          <Tile icon="clock" value={String(onHolidayCount)} label="На каникулах" color="mint" />
         </div>
       )}
+
 
       {!formOpen && (
         <button onClick={() => setShowForm(true)} className={`${btnPrimary} w-full sm:w-auto`}>
@@ -714,12 +919,15 @@ function DebtsContent() {
         </button>
       )}
 
+
       {formOpen && (
         <DebtForm spaceId={space.id} initial={null} onDone={() => setShowForm(false)} />
       )}
 
-      {isLoading && <p className="text-base text-slate-600">Загрузка…</p>}
+
+      {isLoading && <p className="sb-muted text-sm">Загрузка…</p>}
       {error && <ErrorBox text={`Ошибка: ${(error as Error).message}`} />}
+
 
       {active.map((r) => (
         <DebtCard
@@ -731,19 +939,21 @@ function DebtsContent() {
         />
       ))}
 
+
       {closed.length > 0 && (
-        <div className={card}>
-          <h2 className="text-xl font-bold text-slate-900">Погашенные</h2>
-          <ul className="divide-y divide-slate-200">
+        <section data-section="debts" className={`${card} space-y-3`}>
+          <CardHead icon="check" title="Погашенные" />
+          <ul className="space-y-2">
             {closed.map((r) => (
               <ClosedRow key={r.debt.id} debt={r.debt} />
             ))}
           </ul>
-        </div>
+        </section>
       )}
     </div>
   )
 }
+
 
 export default function DebtsPage() {
   const { space } = useSpace()
