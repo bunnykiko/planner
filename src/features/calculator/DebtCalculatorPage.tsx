@@ -4,10 +4,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useSpace } from '../spaces/useSpace'
 import { btnPrimary, btnSmall, card, emptyBox, inputClass, rowClass } from '../../components/ui'
-import Icon from '../../components/Icon'
+import Icon, { type IconName } from '../../components/Icon'
 import { CardHead, PageTitle, Tile } from '../../components/blocks'
 import { formatDate, formatMoney, today } from '../../lib/format'
-import { calcBalance, dueDateIn, type Debt, type DebtPayment } from '../debts/debtMath'
+import {
+  calcBalance,
+  dueDateIn,
+  nextDue,
+  type Debt,
+  type DebtPayment,
+} from '../debts/debtMath'
 
 
 type CalcDebt = {
@@ -19,6 +25,7 @@ type CalcDebt = {
   holidayMonths: number // сколько ближайших месяцев платёж не нужен (каникулы)
   holidayInterest: boolean
   holidayUntil: string | null
+  nextDate: string | null // ближайший неоплаченный платёж
 }
 type Strategy = 'avalanche' | 'snowball' | 'custom'
 type SimResult = {
@@ -55,6 +62,7 @@ const MONTHS = [
 ]
 const SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
 const MAX_MONTHS = 600
+const WEEKS = 52 / 12 // недель в месяце
 
 
 function plural(n: number, one: string, few: string, many: string): string {
@@ -122,36 +130,28 @@ function holidayMonthsFor(row: Debt, todayKey: string): number {
 }
 
 
-// Доход в месяц по графику(ам) зарплаты
-function monthlyFromSchedules(rows: Record<string, unknown>[]): number {
-  let total = 0
-  for (const r of rows) {
-    if (r.is_active === false || r.active === false) continue
-    const amount = Number(r.amount ?? 0) || 0
-    const amount2 = Number(r.amount_2 ?? 0) || 0
-    const words = Object.values(r).filter((v): v is string => typeof v === 'string')
-    if (words.includes('weekly')) total += (amount * 52) / 12
-    else if (words.includes('twice_monthly')) total += amount + amount2
-    else total += amount
-  }
-  return Math.round(total)
+type Stored = {
+  payout: string
+  cushion: string
+  share: number
+  order: string[]
+  excluded: string[]
 }
 
 
-type Stored = { extra: string; order: string[]; excluded: string[]; income: string }
-
-
 function readStore(key: string): Stored {
-  const empty: Stored = { extra: '', order: [], excluded: [], income: '' }
+  const empty: Stored = { payout: '', cushion: '', share: 100, order: [], excluded: [] }
   try {
     const raw = localStorage.getItem(key)
     if (!raw) return empty
     const s = JSON.parse(raw)
+    const share = Number(s.share)
     return {
-      extra: typeof s.extra === 'string' ? s.extra : '',
+      payout: typeof s.payout === 'string' ? s.payout : '',
+      cushion: typeof s.cushion === 'string' ? s.cushion : '',
+      share: Number.isFinite(share) && share >= 0 && share <= 100 ? share : 100,
       order: Array.isArray(s.order) ? s.order : [],
       excluded: Array.isArray(s.excluded) ? s.excluded : [],
-      income: typeof s.income === 'string' ? s.income : '',
     }
   } catch {
     return empty
@@ -243,16 +243,48 @@ function Label({ text, children }: { text: string; children: ReactNode }) {
 }
 
 
-function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean }) {
+function PlanRow({
+  icon,
+  title,
+  sub,
+  amount,
+  ring,
+}: {
+  icon: IconName
+  title: string
+  sub?: string
+  amount: string
+  ring?: boolean
+}) {
+  return (
+    <li
+      className={`${rowClass} flex items-center gap-3`}
+      style={ring ? { boxShadow: '0 0 0 2px var(--accent)' } : undefined}
+    >
+      <span className="sb-chip sb-chip-sm shrink-0">
+        <Icon name={icon} className="h-4 w-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        {sub && <span className="sb-muted block text-xs">{sub}</span>}
+      </span>
+      <span className="shrink-0 font-serif text-lg font-bold">{amount}</span>
+    </li>
+  )
+}
+
+
+function CalcContent({ spaceId }: { spaceId: string }) {
   const qc = useQueryClient()
   const key = `debt-calc:${spaceId}`
   const [init] = useState(() => readStore(key))
 
 
-  const [extraInput, setExtraInput] = useState(init.extra)
+  const [payoutInput, setPayoutInput] = useState(init.payout)
+  const [cushionInput, setCushionInput] = useState(init.cushion)
+  const [share, setShare] = useState(init.share)
   const [orderIds, setOrderIds] = useState<string[]>(init.order)
   const [excluded, setExcluded] = useState<string[]>(init.excluded)
-  const [incomeInput, setIncomeInput] = useState(init.income)
   const [picked, setPicked] = useState<Strategy | null>(null)
 
 
@@ -266,12 +298,18 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
     try {
       localStorage.setItem(
         key,
-        JSON.stringify({ extra: extraInput, order: orderIds, excluded, income: incomeInput }),
+        JSON.stringify({
+          payout: payoutInput,
+          cushion: cushionInput,
+          share,
+          order: orderIds,
+          excluded,
+        }),
       )
     } catch {
       // ничего страшного
     }
-  }, [key, extraInput, orderIds, excluded, incomeInput])
+  }, [key, payoutInput, cushionInput, share, orderIds, excluded])
 
 
   // долги и их остатки
@@ -329,6 +367,7 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
           holidayMonths: holidayMonthsFor(row, todayKey),
           holidayInterest: row.holiday_interest !== false,
           holidayUntil: row.holiday_until ?? null,
+          nextDate: nextDue(row, pays, todayKey)?.date ?? null,
         }))
         .filter((x) => x.balance > 0.5)
       return list
@@ -360,21 +399,6 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
     setSavedSnap(JSON.stringify(next))
     setLivingReady(true)
   }, [livingReady, livingQ.isSuccess, livingQ.data])
-
-
-  // доход по графику зарплаты (только в личном бюджете)
-  const payQ = useQuery({
-    queryKey: ['calc-income', spaceId],
-    enabled: !isShared,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('pay_schedules')
-        .select('*')
-        .eq('space_id', spaceId)
-      if (error) return 0
-      return monthlyFromSchedules((data ?? []) as Record<string, unknown>[])
-    },
-  })
 
 
   // сколько в среднем тратили за последние 3 месяца (без платежей по долгам)
@@ -419,7 +443,7 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
   const header = (
     <PageTitle
       title="Калькулятор долгов"
-      hint="Подскажет, сколько можно вносить сверху и какой долг закрывать первым."
+      hint="Введите, сколько пришло: калькулятор разложит выплату на жизнь, подушку и платежи по кредитам."
     />
   )
 
@@ -462,21 +486,57 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
 
   // ---------- расчёт ----------
   const inc = debts.filter((d) => !excluded.includes(d.id))
-  const extra = Math.max(0, parseNum(extraInput))
   const minNow = inc.reduce((s, d) => (d.holidayMonths > 0 ? s : s + d.minPay), 0)
   const minLater = inc.reduce((s, d) => (d.holidayMonths > 0 ? s + d.minPay : s), 0)
-  const budgetNow = minNow + extra
-  const anyBudget = minNow + minLater + extra
   const balanceTotal = inc.reduce((s, d) => s + d.balance, 0)
 
 
-  const scheduleIncome = payQ.data ?? 0
-  const income = incomeInput.trim() ? Math.max(0, parseNum(incomeInput)) : scheduleIncome
   const livingTotal = LIVING_FIELDS.reduce((s, f) => s + Math.max(0, parseNum(living[f.key])), 0)
-  const free = income - livingTotal - minNow
-  const hasIncome = income > 0
   const dirty = JSON.stringify(living) !== savedSnap
   const avg = avgQ.data ?? 0
+
+
+  // Раскладка одной выплаты. Порядок: жизнь → обязательные платежи → подушка → остаток
+  const payout = Math.max(0, Math.round(parseNum(payoutInput)))
+  const livingWeek = Math.round(livingTotal / WEEKS)
+  const cushionWeek = Math.max(0, Math.round(parseNum(cushionInput)))
+
+
+  const weekShare = (d: CalcDebt) =>
+    d.holidayMonths > 0 ? 0 : Math.min(Math.round(d.balance), Math.round(d.minPay / WEEKS))
+  const mandBase = inc.reduce((s, d) => s + weekShare(d), 0)
+
+
+  const livingAlloc = Math.min(payout, livingWeek)
+  const rem1 = payout - livingAlloc
+  const mandBy: Record<string, number> = {}
+  for (const d of inc) {
+    mandBy[d.id] =
+      mandBase > 0 && rem1 < mandBase ? Math.floor((weekShare(d) * rem1) / mandBase) : weekShare(d)
+  }
+  const mandAlloc = Object.values(mandBy).reduce((s, x) => s + x, 0)
+  const rem2 = rem1 - mandAlloc
+  const cushionAlloc = Math.min(rem2, cushionWeek)
+  const rem3 = rem2 - cushionAlloc
+  const toDebts = Math.floor((rem3 * share) / 100)
+  const short = Math.max(0, livingWeek + mandBase - payout)
+
+
+  function allocate(order: string[]): { by: Record<string, number>; total: number } {
+    let left = toDebts
+    const by: Record<string, number> = {}
+    for (const id of order) {
+      const d = inc.find((x) => x.id === id)
+      if (!d || d.holidayMonths > 0) continue
+      const cap = Math.max(0, Math.floor(d.balance) - (mandBy[id] ?? 0))
+      const pay = Math.min(left, cap)
+      if (pay > 0) {
+        by[id] = pay
+        left -= pay
+      }
+    }
+    return { by, total: toDebts - left }
+  }
 
 
   const full = [
@@ -489,6 +549,13 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
     snowball: [...inc].sort((a, b) => a.balance - b.balance).map((d) => d.id),
     custom: customOrder,
   }
+
+
+  // сколько сверху получается в месяц, если каждую неделю приходит столько же
+  const extra = (allocate(orders.avalanche).total * 52) / 12
+  const anyBudget = minNow + minLater + extra
+
+
   const results: Record<Strategy, SimResult> = {
     avalanche: simulate(inc, orders.avalanche, extra),
     snowball: simulate(inc, orders.snowball, extra),
@@ -517,6 +584,11 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
   const chosenOrder = orders[chosen]
   const debtOf = (id: string) => inc.find((d) => d.id === id)
   const nameOf = (id: string) => debtOf(id)?.name ?? ''
+
+
+  const plan = allocate(chosenOrder)
+  const keep = rem3 - plan.total
+  const firstId = chosenOrder.find((id) => (plan.by[id] ?? 0) > 0)
 
 
   const diffInterest = Math.abs(a.totalInterest - s.totalInterest)
@@ -561,19 +633,6 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
   const ring = { boxShadow: '0 0 0 2px var(--accent)' }
 
 
-  let incomeHint: string
-  if (isShared) {
-    incomeHint =
-      'В общем бюджете зарплата не хранится, поэтому введите доход вручную (например, свою долю).'
-  } else if (scheduleIncome > 0 && !incomeInput.trim()) {
-    incomeHint = `Взято из графика зарплаты: ${formatMoney(scheduleIncome)} в месяц. Можно ввести свою сумму, если зарплата меняется.`
-  } else if (scheduleIncome > 0) {
-    incomeHint = `По графику зарплаты выходит ${formatMoney(scheduleIncome)} в месяц. Очистите поле, чтобы вернуться к этой сумме.`
-  } else {
-    incomeHint = 'График зарплаты не задан. Введите средний доход в месяц.'
-  }
-
-
   return (
     <div className="space-y-4">
       {header}
@@ -582,29 +641,266 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile
           icon="briefcase"
-          value={hasIncome ? formatMoney(Math.round(income)) : '—'}
-          label="Доход в месяц"
+          value={payout > 0 ? formatMoney(payout) : '—'}
+          label="Пришло"
           color="mint"
         />
         <Tile
           icon="wallet"
-          value={formatMoney(Math.round(livingTotal))}
-          label="Расходы на жизнь"
+          value={formatMoney(livingAlloc + cushionAlloc)}
+          label="Жизнь и подушка"
           color="cream"
         />
         <Tile
           icon="bank"
-          value={formatMoney(Math.round(minNow))}
-          label="Платежи по долгам"
+          value={formatMoney(mandAlloc + plan.total)}
+          label="На долги"
           color="pink"
         />
         <Tile
           icon="check"
-          value={hasIncome ? formatMoney(Math.round(Math.abs(free))) : '—'}
-          label={!hasIncome ? 'Укажите доход' : free >= 0 ? 'Свободно в месяц' : 'Не хватает'}
+          value={formatMoney(keep)}
+          label="Остаётся вам"
           color="lavender"
         />
       </div>
+
+
+      {/* Сколько пришло */}
+      <section data-section="calculator" className={`${card} space-y-3`}>
+        <CardHead
+          icon="briefcase"
+          title="Пришла выплата"
+          hint="Введите, сколько пришло сегодня. Сумма может быть любой."
+        />
+        <Label text="Сколько пришло, ₽">
+          <input
+            className={inputClass}
+            inputMode="decimal"
+            value={payoutInput}
+            onChange={(e) => setPayoutInput(e.target.value)}
+            placeholder="Например: 10000"
+          />
+        </Label>
+        <div className="flex flex-wrap gap-2">
+          {[3000, 5000, 10000, 15000, 20000].map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setPayoutInput(String(v))}
+              className={payout === v ? `${btnPrimary} sb-btn-sm` : btnSmall}
+            >
+              {formatMoney(v)}
+            </button>
+          ))}
+        </div>
+
+
+        <Label text="Подушка безопасности с каждой выплаты, ₽">
+          <input
+            className={inputClass}
+            inputMode="decimal"
+            value={cushionInput}
+            onChange={(e) => setCushionInput(e.target.value)}
+            placeholder="0"
+          />
+        </Label>
+        <div className="flex flex-wrap gap-2">
+          {[0, 500, 1000, 2000].map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setCushionInput(v === 0 ? '' : String(v))}
+              className={cushionWeek === v ? `${btnPrimary} sb-btn-sm` : btnSmall}
+            >
+              {v === 0 ? 'Не откладывать' : formatMoney(v)}
+            </button>
+          ))}
+        </div>
+
+
+        <div>
+          <p className="mb-1.5 text-xs font-bold uppercase tracking-wide sb-muted">
+            Сколько остатка отдать долгам
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[100, 75, 50, 25, 0].map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setShare(v)}
+                className={share === v ? `${btnPrimary} sb-btn-sm` : btnSmall}
+              >
+                {v}%
+              </button>
+            ))}
+          </div>
+          <p className="sb-muted mt-1.5 text-xs">
+            Остаток — это то, что осталось после жизни, обязательных платежей и подушки. Часть,
+            которую вы не отдаёте долгам, остаётся вам.
+          </p>
+        </div>
+      </section>
+
+
+      {/* Раскладка */}
+      <section data-section="calculator" className={`${card} space-y-3`}>
+        <CardHead
+          icon="receipt"
+          title="Куда отдать эту выплату"
+          hint="Сначала жизнь и платежи по долгам, потом подушка, потом остаток."
+        />
+
+
+        {payout <= 0 ? (
+          <div className={emptyBox}>Введите, сколько пришло, и всё разложится по местам.</div>
+        ) : (
+          <>
+            {short > 0 && (
+              <div className="sb-alert flex items-start gap-2 rounded-2xl p-3 text-sm">
+                <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>
+                  Не хватает <b>{formatMoney(short)}</b> на жизнь и обязательные платежи по
+                  долгам. С каждой выплаты нужно минимум{' '}
+                  <b>{formatMoney(livingWeek + mandBase)}</b>.
+                </p>
+              </div>
+            )}
+
+
+            <ul className="space-y-2">
+              <PlanRow
+                icon="wallet"
+                title="Жизнь"
+                sub={
+                  livingWeek === 0
+                    ? 'расходы на жизнь не заполнены, заполните ниже'
+                    : livingAlloc < livingWeek
+                      ? `нужно ${formatMoney(livingWeek)}, не хватило`
+                      : 'продукты, жильё, транспорт, связь'
+                }
+                amount={formatMoney(livingAlloc)}
+              />
+              {cushionWeek > 0 && (
+                <PlanRow
+                  icon="shield"
+                  title="Подушка безопасности"
+                  sub={
+                    cushionAlloc < cushionWeek
+                      ? `хотели ${formatMoney(cushionWeek)}, не хватило`
+                      : undefined
+                  }
+                  amount={formatMoney(cushionAlloc)}
+                />
+              )}
+              {chosenOrder.map((id) => {
+                const d = debtOf(id)
+                if (!d) return null
+                const onHol = d.holidayMonths > 0
+                const mand = mandBy[id] ?? 0
+                const more = plan.by[id] ?? 0
+                const parts: string[] = []
+                if (onHol && d.holidayUntil) {
+                  parts.push(`каникулы до ${formatDate(d.holidayUntil)}`)
+                } else {
+                  if (mand > 0) parts.push(`обязательно ${formatMoney(mand)}`)
+                  if (more > 0) parts.push(`сверху ${formatMoney(more)}`)
+                  if (d.minPay > 0 && d.nextDate) {
+                    parts.push(`платёж ${formatMoney(d.minPay)} до ${formatDate(d.nextDate)}`)
+                  } else if (d.minPay <= 0) {
+                    parts.push('платёж не указан')
+                  }
+                }
+                return (
+                  <PlanRow
+                    key={id}
+                    icon="bank"
+                    title={d.name}
+                    sub={parts.join(' · ')}
+                    amount={onHol ? '—' : formatMoney(mand + more)}
+                    ring={firstId === id}
+                  />
+                )
+              })}
+              <PlanRow
+                icon="check"
+                title="Остаётся вам"
+                sub={rem3 > 0 && share < 100 ? 'на что захотите' : undefined}
+                amount={formatMoney(keep)}
+              />
+            </ul>
+
+
+            <p className="text-sm">
+              Всего раскладывается: <b>{formatMoney(payout)}</b>
+            </p>
+            <p className="sb-muted text-xs">
+              Платежи по кредитам бывают раз в месяц, поэтому с каждой недельной выплаты
+              откладывается примерно четверть платежа (платёж × 12 ÷ 52). Эти деньги лучше держать
+              отдельно до даты платежа. Расходы на жизнь считаются так же: месячная сумма ÷ 4,33.
+              Если денег мало, подушка уменьшается первой, платежи по долгам не трогаются.
+            </p>
+          </>
+        )}
+      </section>
+
+
+      {/* Расходы на жизнь */}
+      <section data-section="calculator" className={`${card} space-y-3`}>
+        <CardHead
+          icon="wallet"
+          title="Расходы на жизнь"
+          hint="Сколько в месяц уходит на обязательное, кроме платежей по долгам."
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {LIVING_FIELDS.map((f) => (
+            <Label key={f.key} text={`${f.label}, ₽`}>
+              <input
+                className={inputClass}
+                inputMode="decimal"
+                placeholder="0"
+                value={living[f.key]}
+                onChange={(e) => setLiving((cur) => ({ ...cur, [f.key]: e.target.value }))}
+              />
+            </Label>
+          ))}
+        </div>
+        <div className="sb-plate rounded-2xl p-3 text-sm">
+          Итого расходов на жизнь: <b>{formatMoney(Math.round(livingTotal))}</b> в месяц
+          <br />
+          С каждой недельной выплаты на это уходит около <b>{formatMoney(livingWeek)}</b>
+        </div>
+        {avg > 0 && (
+          <p className="sb-muted text-xs">
+            Для ориентира: за последние 3 месяца вы записывали в среднем около{' '}
+            <b>{formatMoney(avg)}</b> расходов в месяц (без платежей по долгам). В эту сумму
+            попали и необязательные траты.
+          </p>
+        )}
+        {livingQ.isError && (
+          <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">
+            Не удалось загрузить сохранённые расходы: {(livingQ.error as Error).message}
+          </p>
+        )}
+        {saveLiving.isError && (
+          <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">
+            Не удалось сохранить: {(saveLiving.error as Error).message}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className={btnPrimary}
+            disabled={!livingReady || !dirty || saveLiving.isPending}
+            onClick={() => saveLiving.mutate(living)}
+          >
+            {saveLiving.isPending ? 'Сохраняем…' : 'Сохранить расходы'}
+          </button>
+          {livingReady && !dirty && !saveLiving.isPending && (
+            <span className="sb-muted text-sm">Сохранено</span>
+          )}
+        </div>
+      </section>
 
 
       {/* Долги */}
@@ -671,185 +967,13 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
       </section>
 
 
-      {/* Расходы на жизнь */}
-      <section data-section="calculator" className={`${card} space-y-3`}>
-        <CardHead
-          icon="wallet"
-          title="Расходы на жизнь"
-          hint="Сколько в месяц уходит на обязательное, кроме платежей по долгам."
-        />
-        <div className="grid gap-3 sm:grid-cols-2">
-          {LIVING_FIELDS.map((f) => (
-            <Label key={f.key} text={`${f.label}, ₽`}>
-              <input
-                className={inputClass}
-                inputMode="decimal"
-                placeholder="0"
-                value={living[f.key]}
-                onChange={(e) => setLiving((cur) => ({ ...cur, [f.key]: e.target.value }))}
-              />
-            </Label>
-          ))}
-        </div>
-        <div className="sb-plate rounded-2xl p-3 text-sm">
-          Итого расходов на жизнь: <b>{formatMoney(Math.round(livingTotal))}</b> в месяц
-        </div>
-        {avg > 0 && (
-          <p className="sb-muted text-xs">
-            Для ориентира: за последние 3 месяца вы записывали в среднем около{' '}
-            <b>{formatMoney(avg)}</b> расходов в месяц (без платежей по долгам). В эту сумму
-            попали и необязательные траты.
-          </p>
-        )}
-        {livingQ.isError && (
-          <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">
-            Не удалось загрузить сохранённые расходы: {(livingQ.error as Error).message}
-          </p>
-        )}
-        {saveLiving.isError && (
-          <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">
-            Не удалось сохранить: {(saveLiving.error as Error).message}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className={btnPrimary}
-            disabled={!livingReady || !dirty || saveLiving.isPending}
-            onClick={() => saveLiving.mutate(living)}
-          >
-            {saveLiving.isPending ? 'Сохраняем…' : 'Сохранить расходы'}
-          </button>
-          {livingReady && !dirty && !saveLiving.isPending && (
-            <span className="sb-muted text-sm">Сохранено</span>
-          )}
-        </div>
-      </section>
-
-
-      {/* Бюджет на месяц */}
-      <section data-section="calculator" className={`${card} space-y-3`}>
-        <CardHead
-          icon="briefcase"
-          title="Бюджет на месяц"
-          hint="Доход минус расходы на жизнь минус обязательные платежи."
-        />
-        <Label text="Доход в месяц, ₽">
-          <input
-            className={inputClass}
-            inputMode="decimal"
-            value={incomeInput}
-            onChange={(e) => setIncomeInput(e.target.value)}
-            placeholder={scheduleIncome > 0 ? String(scheduleIncome) : '0'}
-          />
-        </Label>
-        <p className="sb-muted text-xs">{incomeHint}</p>
-
-
-        <div className="sb-plate space-y-1 rounded-2xl p-3 text-sm">
-          <p className="flex justify-between gap-3">
-            <span>Доход</span>
-            <b>{formatMoney(Math.round(income))}</b>
-          </p>
-          <p className="flex justify-between gap-3">
-            <span>− Расходы на жизнь</span>
-            <b>{formatMoney(Math.round(livingTotal))}</b>
-          </p>
-          <p className="flex justify-between gap-3">
-            <span>− Обязательные платежи по долгам</span>
-            <b>{formatMoney(Math.round(minNow))}</b>
-          </p>
-        </div>
-
-
-        {hasIncome ? (
-          <div
-            className={`rounded-2xl p-3 text-sm ${free < 0 ? 'sb-alert' : 'sb-plate'}`}
-          >
-            {free >= 0 ? (
-              <>
-                Остаётся свободно:{' '}
-                <b className="font-serif text-lg">{formatMoney(Math.round(free))}</b> в месяц. Эти
-                деньги можно добавлять сверху к платежам по долгам.
-              </>
-            ) : (
-              <>
-                Не хватает:{' '}
-                <b className="font-serif text-lg">{formatMoney(Math.round(-free))}</b> в месяц.
-                Доходов не хватает на расходы и обязательные платежи. Проверьте расходы или
-                спросите в банке, можно ли уменьшить платёж.
-              </>
-            )}
-          </div>
-        ) : (
-          <p className="sb-muted text-sm">Укажите доход, чтобы увидеть, сколько остаётся.</p>
-        )}
-        {minLater > 0 && (
-          <p className="sb-muted text-xs">
-            Когда закончатся кредитные каникулы, платежи вырастут на{' '}
-            {formatMoney(Math.round(minLater))} в месяц. Расчёт ниже это учитывает.
-          </p>
-        )}
-      </section>
-
-
-      {/* Сколько сверху */}
-      <section data-section="calculator" className={`${card} space-y-3`}>
-        <CardHead
-          icon="plus"
-          title="Сколько добавлять сверху?"
-          hint="Сумма в месяц сверх обязательных платежей."
-        />
-        <p className="sb-muted text-xs">
-          Если по долгу маме платежа нет, эти деньги и пойдут на него (поставьте его первым в «Моём
-          порядке»).
-        </p>
-        <Label text="Сверху в месяц, ₽">
-          <input
-            className={inputClass}
-            inputMode="decimal"
-            value={extraInput}
-            onChange={(e) => setExtraInput(e.target.value)}
-            placeholder="0"
-          />
-        </Label>
-        <div className="flex flex-wrap gap-2">
-          {[0, 1000, 3000, 5000].map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setExtraInput(v === 0 ? '' : String(v))}
-              className={extra === v ? `${btnPrimary} sb-btn-sm` : btnSmall}
-            >
-              {v === 0 ? '0' : formatMoney(v)}
-            </button>
-          ))}
-          {free >= 1 && (
-            <button
-              type="button"
-              onClick={() => setExtraInput(String(Math.floor(free)))}
-              className={btnSmall}
-            >
-              Всё свободное: {formatMoney(Math.floor(free))}
-            </button>
-          )}
-        </div>
-        {hasIncome && extra > Math.max(free, 0) + 0.5 && (
-          <p className="text-sm text-amber-800">
-            Это больше, чем остаётся после расходов и платежей ({formatMoney(Math.max(0, Math.round(free)))}
-            ). Убедитесь, что такая сумма вам по силам.
-          </p>
-        )}
-      </section>
-
-
       {inc.length === 0 && <div className={emptyBox}>Отметьте галочкой хотя бы один долг.</div>}
 
 
       {inc.length > 0 && anyBudget <= 0 && (
         <div className={emptyBox}>
-          Ни у одного долга не указан платёж, и сверху ничего не добавлено. Введите сумму выше,
-          чтобы увидеть расчёт.
+          Ни у одного долга не указан платёж, и сверху ничего не откладывается. Введите выплату
+          выше, чтобы увидеть прогноз.
         </div>
       )}
 
@@ -858,7 +982,11 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
         <>
           {/* Способы */}
           <section data-section="calculator" className={`${card} space-y-3`}>
-            <CardHead icon="target" title="Выберите способ" />
+            <CardHead
+              icon="target"
+              title="Выберите способ"
+              hint="От способа зависит, на какой долг идут деньги «сверху» и в каком порядке они закрываются."
+            />
             <div className="grid gap-2.5 sm:grid-cols-3">
               {cards.map((c) => {
                 const r = results[c.id]
@@ -923,6 +1051,17 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
                     }`}
               </p>
             )}
+            <p className="sb-muted text-xs">
+              Прогноз считается так, будто каждую неделю приходит столько же, сколько вы ввели
+              выше.
+              {extra > 0 && (
+                <>
+                  {' '}
+                  Сверху к обязательным платежам при этом уходит около{' '}
+                  {formatMoney(Math.round(extra))} в месяц.
+                </>
+              )}
+            </p>
           </section>
 
 
@@ -968,54 +1107,12 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
             <div className="sb-alert flex items-start gap-2 rounded-2xl p-3 text-sm">
               <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
               <p>
-                При таких платежах долги не закроются: проценты съедают платежи. Добавьте сумму
-                «сверху» или узнайте в банке, можно ли увеличить платёж.
+                При таких платежах долги не закроются: проценты съедают платежи. Отдайте долгам
+                больше остатка или узнайте в банке, можно ли увеличить платёж.
               </p>
             </div>
           ) : (
             <>
-              {/* План на месяц */}
-              <section data-section="calculator" className={`${card} space-y-3`}>
-                <CardHead icon="calendar" title="План на этот месяц" />
-                <ul className="space-y-2">
-                  {chosenOrder.map((id) => {
-                    const d = debtOf(id)
-                    const pay = res.firstMonth[id] ?? 0
-                    const onHol = !!d && d.holidayMonths > 0
-                    const first = res.priorityId === id
-                    return (
-                      <li
-                        key={id}
-                        style={first ? ring : undefined}
-                        className={`${rowClass} flex items-baseline justify-between gap-3`}
-                      >
-                        <span className="min-w-0">
-                          <span className="block font-semibold">{nameOf(id)}</span>
-                          {first && (
-                            <span className="sb-ink-accent block text-xs">
-                              сюда в первую очередь идут «лишние» деньги
-                            </span>
-                          )}
-                          {onHol && d && d.holidayUntil && (
-                            <span className="block text-xs text-amber-800">
-                              Каникулы до {formatDate(d.holidayUntil)}. Потом добавится платёж{' '}
-                              {formatMoney(d.minPay)}
-                            </span>
-                          )}
-                        </span>
-                        <span className="shrink-0 font-serif text-lg font-bold">
-                          {onHol ? '—' : formatMoney(Math.round(pay))}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-                <p className="text-sm">
-                  Всего в этом месяце: <b>{formatMoney(Math.round(budgetNow))}</b>
-                </p>
-              </section>
-
-
               {/* Когда закроется */}
               <section data-section="calculator" className={`${card} space-y-3`}>
                 <CardHead icon="clock" title="Когда закроется каждый долг" />
@@ -1049,7 +1146,7 @@ function CalcContent({ spaceId, isShared }: { spaceId: string; isShared: boolean
 
           {/* А если больше */}
           <section data-section="calculator" className={`${card} space-y-3`}>
-            <CardHead icon="arrowRight" title="А если добавлять больше?" />
+            <CardHead icon="arrowRight" title="А если отдавать больше?" />
             <ul className="space-y-2">
               {addOptions.map((add) => {
                 const r = simulate(inc, chosenOrder, extra + add)
@@ -1137,5 +1234,5 @@ function Chart({ series, months }: { series: number[]; months: number }) {
 export default function DebtCalculatorPage() {
   const { space } = useSpace()
   if (!space) return <p className="sb-muted text-sm">Загрузка…</p>
-  return <CalcContent key={space.id} spaceId={space.id} isShared={space.type === 'shared'} />
+  return <CalcContent key={space.id} spaceId={space.id} />
 }
